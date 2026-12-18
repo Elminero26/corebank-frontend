@@ -10,10 +10,11 @@ import {
   X,
 } from 'lucide-react';
 import { ROUTES } from '../hooks/useHashRoute.js';
-import { FALLBACK_SEED_ACCOUNTS } from '../utils/constants.js';
+import { DEFAULT_ACCOUNT_NUMBER, FALLBACK_SEED_ACCOUNTS } from '../utils/constants.js';
 import { formatCurrency } from '../utils/formatters.js';
 import { ErrorAlert } from './ErrorAlert.jsx';
 import { KpiStrip } from './KpiStrip.jsx';
+import { ToastStack } from './ToastStack.jsx';
 
 const NAV_ITEMS = [
   {
@@ -59,12 +60,15 @@ export function AppShell({
   selectedAccount,
   loadingAccount,
   accountError,
+  onDismissAccountError,
   movements,
   movementsTotal,
   backendStatus,
   lastSyncAt,
   onSelectAccount,
   onRefreshAll,
+  toasts,
+  onDismissToast,
   children,
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -269,7 +273,25 @@ export function AppShell({
 
         <main className="content">
           {accountError && (
-            <ErrorAlert title="Error al consultar la cuenta" error={accountError} compact />
+            <ErrorAlert
+              error={accountError}
+              compact
+              onDismiss={onDismissAccountError}
+              actionLabel={
+                accountError.isNetworkError
+                  ? 'Reintentar conexión'
+                  : accountNumber !== DEFAULT_ACCOUNT_NUMBER
+                    ? 'Volver a cuenta principal'
+                    : undefined
+              }
+              onAction={
+                accountError.isNetworkError
+                  ? onRefreshAll
+                  : accountNumber !== DEFAULT_ACCOUNT_NUMBER
+                    ? () => onSelectAccount(DEFAULT_ACCOUNT_NUMBER)
+                    : undefined
+              }
+            />
           )}
 
           <KpiStrip
@@ -292,6 +314,8 @@ export function AppShell({
           <span className="mono">React + Vite · Spring Boot ASO / APX &amp; LRBA Batch</span>
         </footer>
       </div>
+
+      <ToastStack toasts={toasts} onDismiss={onDismissToast} />
     </div>
   );
 }

@@ -20,6 +20,7 @@ export function BatchReconciliationView({
   onChangeBatchInputResource,
   runningBatch,
   batchError,
+  onDismissBatchError,
   batchSummary,
   batchRecords,
   batchErrorReportCsv,
@@ -73,12 +74,18 @@ export function BatchReconciliationView({
             <input
               id="batchResourceInput"
               type="text"
-              className="input input--mono"
+              className={`input input--mono ${
+                batchError?.code === 'LRBA_INVALID_BATCH_INPUT' ? 'input--invalid' : ''
+              }`}
               value={batchInputResource}
-              onChange={(e) => onChangeBatchInputResource(e.target.value)}
+              onChange={(e) => {
+                if (batchError && onDismissBatchError) onDismissBatchError();
+                onChangeBatchInputResource(e.target.value);
+              }}
               placeholder={DEFAULT_BATCH_RESOURCE}
               autoComplete="off"
               spellCheck={false}
+              aria-invalid={batchError?.code === 'LRBA_INVALID_BATCH_INPUT'}
             />
           </div>
 
@@ -106,7 +113,23 @@ export function BatchReconciliationView({
 
         {batchError && (
           <div style={{ marginTop: '1rem' }}>
-            <ErrorAlert title="Error al ejecutar el Job de conciliación" error={batchError} />
+            <ErrorAlert
+              error={batchError}
+              onDismiss={onDismissBatchError}
+              actionLabel={
+                batchError.code === 'LRBA_INVALID_BATCH_INPUT'
+                  ? 'Restaurar CSV de muestra'
+                  : 'Reintentar Job'
+              }
+              onAction={() => {
+                if (batchError.code === 'LRBA_INVALID_BATCH_INPUT') {
+                  onChangeBatchInputResource('');
+                  if (onDismissBatchError) onDismissBatchError();
+                } else {
+                  onRunBatch();
+                }
+              }}
+            />
           </div>
         )}
 

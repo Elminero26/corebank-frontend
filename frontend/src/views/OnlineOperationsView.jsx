@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   CheckCircle2,
   ChevronLeft,
@@ -8,15 +9,18 @@ import {
   FlaskConical,
   RefreshCw,
   Search,
+  X,
 } from 'lucide-react';
 import { AccountBalanceCard } from '../components/AccountBalanceCard.jsx';
 import { ErrorAlert } from '../components/ErrorAlert.jsx';
 import { MovementDetailModal } from '../components/MovementDetailModal.jsx';
 import {
+  DEFAULT_ACCOUNT_NUMBER,
   MOVEMENT_STATUS_LABELS,
   MOVEMENT_TYPE_LABELS,
   ORIGIN_CHANNELS,
 } from '../utils/constants.js';
+import { mapFieldErrors } from '../utils/errorCatalog.js';
 import {
   formatCurrency,
   formatDate,
@@ -25,6 +29,16 @@ import {
 } from '../utils/formatters.js';
 
 const PAGE_SIZE_OPTIONS = [5, 10, 25];
+const FIELD_FOCUS_ORDER = [
+  'accountNumber',
+  'amount',
+  'currency',
+  'concept',
+  'operationDate',
+  'valueDate',
+  'channel',
+  'reference',
+];
 
 function getVisiblePageNumbers(currentPage, totalPages) {
   if (totalPages <= 5) {
@@ -47,6 +61,7 @@ export function OnlineOperationsView({
   movementFilters,
   onChangeMovementFilters,
   onRefreshMovements,
+  onSelectAccount,
   onCreateMovement,
   submittingTx,
   txFeedback,
@@ -66,6 +81,9 @@ export function OnlineOperationsView({
     reference: '',
   });
 
+  const [fieldErrors, setFieldErrors] = useState({});
+  const fieldRefs = useRef({});
+
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState('date_desc');
   const [page, setPage] = useState(1);
@@ -79,15 +97,46 @@ export function OnlineOperationsView({
       accountNumber,
       currency: selectedAccount?.currency || prev.currency || 'EUR',
     }));
+    setFieldErrors({});
   }, [accountNumber, selectedAccount?.currency]);
+
+  // Mapea los errores por campo devueltos por @RestControllerAdvice y enfoca el primer input erróneo
+  useEffect(() => {
+    if (txFeedback?.type === 'error' && txFeedback.error) {
+      const mapped = mapFieldErrors(txFeedback.error);
+      setFieldErrors(mapped);
+
+      const firstInvalidField = FIELD_FOCUS_ORDER.find((field) => Boolean(mapped[field]));
+      if (firstInvalidField && fieldRefs.current[firstInvalidField]) {
+        fieldRefs.current[firstInvalidField].focus();
+      }
+    } else if (txFeedback?.type === 'success' || txFeedback === null) {
+      setFieldErrors({});
+    }
+  }, [txFeedback]);
 
   // Reset de paginación al cambiar cuenta, filtros, búsqueda u orden
   useEffect(() => {
     setPage(1);
-  }, [accountNumber, movementFilters.movementType, movementFilters.status, searchQuery, sortOrder, pageSize]);
+  }, [
+    accountNumber,
+    movementFilters.movementType,
+    movementFilters.status,
+    searchQuery,
+    sortOrder,
+    pageSize,
+  ]);
 
   const handleFieldChange = (field, value) => {
-    if (txFeedback) onClearFeedback();
+    // Limpia solo el error inline del campo que el usuario está corrigiendo
+    if (fieldErrors[field]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+    }
+
     setForm((prev) => {
       if (field === 'operationDate' && prev.valueDate === prev.operationDate) {
         return { ...prev, operationDate: value, valueDate: value };
@@ -98,6 +147,7 @@ export function OnlineOperationsView({
 
   const applyDemoPreset = (presetKey) => {
     if (txFeedback) onClearFeedback();
+    setFieldErrors({});
     const accCurrency = selectedAccount?.currency || 'EUR';
     const currentBal = Number(selectedAccount?.balance ?? 1000);
     const todayDate = getTodayIsoDate();
@@ -189,6 +239,7 @@ export function OnlineOperationsView({
 
     const created = await onCreateMovement(payload);
     if (created) {
+      setFieldErrors({});
       setForm((prev) => ({
         ...prev,
         amount: '',
@@ -197,6 +248,50 @@ export function OnlineOperationsView({
       }));
     }
   };
+
+  // Acción de recuperación rápida en función del ErrorCode de APX
+  const getTxErrorRecovery = () => {
+    const err = txFeedback?.type === 'error' ? txFeedback.error : null;
+    if (!err) return {};
+
+    if (err.code === 'APX_CURRENCY_MISMATCH' && selectedAccount?.currency) {
+      return {
+        actionLabel: `Usar divisa ${selectedAccount.currency}`,
+        onAction: () => {
+          handleFieldChange('currency', selectedAccount.currency);
+          onClearFeedback();
+        },
+      };
+    }
+
+    if (err.code === 'APX_ACCOUNT_INACTIVE' && onSelectAccount) {
+      return {
+        actionLabel: 'Ir a cuenta operativa activa',
+        onAction: () => {
+          onClearFeedback();
+          onSelectAccount(DEFAULT_ACCOUNT_NUMBER);
+        },
+      };
+    }
+
+    if (err.code === 'APX_INSUFFICIENT_FUNDS' && selectedAccount) {
+      return {
+        actionLabel: `Ajustar al saldo (${formatCurrency(
+          selectedAccount.balance,
+          selectedAccount.currency
+        )})`,
+        onAction: () => {
+          handleFieldChange('amount', Number(selectedAccount.balance || 0).toFixed(2));
+          onClearFeedback();
+          fieldRefs.current.amount?.focus();
+        },
+      };
+    }
+
+    return {};
+  };
+
+  const txRecovery = getTxErrorRecovery();
 
   // Filtrado por búsqueda y ordenación
   const processedMovements = useMemo(() => {
@@ -249,6 +344,17 @@ export function OnlineOperationsView({
   const wouldOverdraft = projectedBalance !== null && projectedBalance < 0;
 
   const isCredit = form.movementType === 'CREDIT';
+
+  const renderFieldError = (fieldName) => {
+    const err = fieldErrors[fieldName];
+    if (!err) return null;
+    return (
+      <span id={`err-${fieldName}`} className="field-error" role="alert">
+        <AlertCircle size={13} aria-hidden="true" />
+        {err.message}
+      </span>
+    );
+  };
 
   return (
     <section className="module-section" aria-label="Operaciones Online ASO y APX">
@@ -325,7 +431,17 @@ export function OnlineOperationsView({
                     <CheckCircle2 size={16} aria-hidden="true" />
                     <strong>Transacción contabilizada</strong>
                   </span>
-                  <span className="alert__code">HTTP 201 · {txFeedback.movement.status}</span>
+                  <div className="alert__right">
+                    <span className="alert__code">HTTP 201 · {txFeedback.movement.status}</span>
+                    <button
+                      type="button"
+                      className="alert__dismiss"
+                      onClick={onClearFeedback}
+                      aria-label="Cerrar aviso"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
                 </div>
                 <p className="alert__message">
                   Movimiento{' '}
@@ -353,7 +469,12 @@ export function OnlineOperationsView({
             )}
 
             {txFeedback?.type === 'error' && (
-              <ErrorAlert title="Operación rechazada por el Core" error={txFeedback.error} />
+              <ErrorAlert
+                error={txFeedback.error}
+                onDismiss={onClearFeedback}
+                actionLabel={txRecovery.actionLabel}
+                onAction={txRecovery.onAction}
+              />
             )}
 
             <form className="tx-form" onSubmit={handleSubmit} noValidate>
@@ -381,6 +502,7 @@ export function OnlineOperationsView({
                     <span>− Cargo (DEBIT)</span>
                   </label>
                 </div>
+                {renderFieldError('movementType')}
               </div>
 
               <div className="form-group">
@@ -388,14 +510,22 @@ export function OnlineOperationsView({
                   Cuenta (IBAN)
                 </label>
                 <input
+                  ref={(el) => {
+                    fieldRefs.current.accountNumber = el;
+                  }}
                   id="txAccountNumber"
                   type="text"
-                  className="input input--mono"
+                  className={`input input--mono ${
+                    fieldErrors.accountNumber ? 'input--invalid' : ''
+                  }`}
                   value={form.accountNumber}
                   onChange={(e) => handleFieldChange('accountNumber', e.target.value)}
                   placeholder="ES9121000418450200051332"
                   autoComplete="off"
+                  aria-invalid={Boolean(fieldErrors.accountNumber)}
+                  aria-describedby={fieldErrors.accountNumber ? 'err-accountNumber' : undefined}
                 />
+                {renderFieldError('accountNumber')}
               </div>
 
               <div className="form-row form-row--2">
@@ -404,15 +534,21 @@ export function OnlineOperationsView({
                     Importe
                   </label>
                   <input
+                    ref={(el) => {
+                      fieldRefs.current.amount = el;
+                    }}
                     id="txAmount"
                     type="number"
                     step="0.01"
                     min="0.01"
-                    className="input input--mono"
+                    className={`input input--mono ${fieldErrors.amount ? 'input--invalid' : ''}`}
                     value={form.amount}
                     onChange={(e) => handleFieldChange('amount', e.target.value)}
                     placeholder="150.00"
+                    aria-invalid={Boolean(fieldErrors.amount)}
+                    aria-describedby={fieldErrors.amount ? 'err-amount' : undefined}
                   />
+                  {renderFieldError('amount')}
                 </div>
 
                 <div className="form-group">
@@ -420,14 +556,20 @@ export function OnlineOperationsView({
                     Divisa (ISO 4217)
                   </label>
                   <input
+                    ref={(el) => {
+                      fieldRefs.current.currency = el;
+                    }}
                     id="txCurrency"
                     type="text"
                     maxLength={3}
-                    className="input input--mono"
+                    className={`input input--mono ${fieldErrors.currency ? 'input--invalid' : ''}`}
                     value={form.currency}
                     onChange={(e) => handleFieldChange('currency', e.target.value.toUpperCase())}
                     placeholder="EUR"
+                    aria-invalid={Boolean(fieldErrors.currency)}
+                    aria-describedby={fieldErrors.currency ? 'err-currency' : undefined}
                   />
+                  {renderFieldError('currency')}
                 </div>
               </div>
 
@@ -456,14 +598,20 @@ export function OnlineOperationsView({
                   Concepto
                 </label>
                 <input
+                  ref={(el) => {
+                    fieldRefs.current.concept = el;
+                  }}
                   id="txConcept"
                   type="text"
                   maxLength={140}
-                  className="input"
+                  className={`input ${fieldErrors.concept ? 'input--invalid' : ''}`}
                   value={form.concept}
                   onChange={(e) => handleFieldChange('concept', e.target.value)}
                   placeholder="Ej. Pago recibo suministro eléctrico"
+                  aria-invalid={Boolean(fieldErrors.concept)}
+                  aria-describedby={fieldErrors.concept ? 'err-concept' : undefined}
                 />
+                {renderFieldError('concept')}
               </div>
 
               <div className="form-row form-row--2">
@@ -472,12 +620,18 @@ export function OnlineOperationsView({
                     Fecha operación
                   </label>
                   <input
+                    ref={(el) => {
+                      fieldRefs.current.operationDate = el;
+                    }}
                     id="txOperationDate"
                     type="date"
-                    className="input"
+                    className={`input ${fieldErrors.operationDate ? 'input--invalid' : ''}`}
                     value={form.operationDate}
                     onChange={(e) => handleFieldChange('operationDate', e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.operationDate)}
+                    aria-describedby={fieldErrors.operationDate ? 'err-operationDate' : undefined}
                   />
+                  {renderFieldError('operationDate')}
                 </div>
 
                 <div className="form-group">
@@ -485,12 +639,18 @@ export function OnlineOperationsView({
                     Fecha valor <span className="label-optional">(opc.)</span>
                   </label>
                   <input
+                    ref={(el) => {
+                      fieldRefs.current.valueDate = el;
+                    }}
                     id="txValueDate"
                     type="date"
-                    className="input"
+                    className={`input ${fieldErrors.valueDate ? 'input--invalid' : ''}`}
                     value={form.valueDate}
                     onChange={(e) => handleFieldChange('valueDate', e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.valueDate)}
+                    aria-describedby={fieldErrors.valueDate ? 'err-valueDate' : undefined}
                   />
+                  {renderFieldError('valueDate')}
                 </div>
               </div>
 
@@ -500,10 +660,15 @@ export function OnlineOperationsView({
                     Canal de origen
                   </label>
                   <select
+                    ref={(el) => {
+                      fieldRefs.current.channel = el;
+                    }}
                     id="txChannel"
-                    className="input"
+                    className={`input ${fieldErrors.channel ? 'input--invalid' : ''}`}
                     value={form.channel}
                     onChange={(e) => handleFieldChange('channel', e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.channel)}
+                    aria-describedby={fieldErrors.channel ? 'err-channel' : undefined}
                   >
                     {ORIGIN_CHANNELS.map((ch) => (
                       <option key={ch.value} value={ch.value}>
@@ -511,6 +676,7 @@ export function OnlineOperationsView({
                       </option>
                     ))}
                   </select>
+                  {renderFieldError('channel')}
                 </div>
 
                 <div className="form-group">
@@ -518,14 +684,22 @@ export function OnlineOperationsView({
                     Referencia <span className="label-optional">(opc.)</span>
                   </label>
                   <input
+                    ref={(el) => {
+                      fieldRefs.current.reference = el;
+                    }}
                     id="txReference"
                     type="text"
                     maxLength={64}
-                    className="input input--mono"
+                    className={`input input--mono ${
+                      fieldErrors.reference ? 'input--invalid' : ''
+                    }`}
                     value={form.reference}
                     onChange={(e) => handleFieldChange('reference', e.target.value)}
                     placeholder="REF-2026-0001"
+                    aria-invalid={Boolean(fieldErrors.reference)}
+                    aria-describedby={fieldErrors.reference ? 'err-reference' : undefined}
                   />
+                  {renderFieldError('reference')}
                 </div>
               </div>
 
@@ -622,7 +796,11 @@ export function OnlineOperationsView({
           <div className="card__body card__body--flush">
             {movementsError ? (
               <div className="table-state">
-                <ErrorAlert title="No se pudo cargar el historial" error={movementsError} />
+                <ErrorAlert
+                  error={movementsError}
+                  actionLabel="Reintentar consulta"
+                  onAction={onRefreshMovements}
+                />
               </div>
             ) : loadingMovements && movements.length === 0 ? (
               <div className="table-state table-state--muted">

@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, corebankApi } from './api/corebankApi.js';
 import { AppShell } from './components/AppShell.jsx';
 import { ROUTES, useHashRoute } from './hooks/useHashRoute.js';
 import { DEFAULT_ACCOUNT_NUMBER } from './utils/constants.js';
+import { resolveErrorMeta } from './utils/errorCatalog.js';
+import { formatCurrency } from './utils/formatters.js';
 import { BatchReconciliationView } from './views/BatchReconciliationView.jsx';
 import { DashboardView } from './views/DashboardView.jsx';
 import { OnlineOperationsView } from './views/OnlineOperationsView.jsx';
@@ -46,6 +48,35 @@ export default function App() {
   const [batchSummary, setBatchSummary] = useState(null);
   const [batchRecords, setBatchRecords] = useState([]);
   const [batchErrorReportCsv, setBatchErrorReportCsv] = useState('');
+
+  const [toasts, setToasts] = useState([]);
+  const toastTimersRef = useRef({});
+
+  const dismissToast = useCallback((id) => {
+    if (toastTimersRef.current[id]) {
+      window.clearTimeout(toastTimersRef.current[id]);
+      delete toastTimersRef.current[id];
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    ({ variant = 'error', title, code, message, durationMs }) => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const ttl = durationMs ?? (variant === 'success' ? 4200 : 5800);
+      setToasts((prev) => [...prev.slice(-3), { id, variant, title, code, message }]);
+      toastTimersRef.current[id] = window.setTimeout(() => {
+        dismissToast(id);
+      }, ttl);
+    },
+    [dismissToast]
+  );
+
+  useEffect(() => {
+    return () => {
+      Object.values(toastTimersRef.current).forEach((timer) => window.clearTimeout(timer));
+    };
+  }, []);
 
   const markOnline = useCallback(() => {
     setBackendStatus('online');
@@ -167,6 +198,15 @@ export default function App() {
         const created = await corebankApi.createMovement(payload);
         markOnline();
         setTxFeedback({ type: 'success', movement: created });
+        pushToast({
+          variant: 'success',
+          title: 'Transacción contabilizada',
+          code: 'HTTP 201',
+          message: `${created.movementType === 'CREDIT' ? '+' : '−'}${formatCurrency(
+            created.amount,
+            created.currency
+          )} · Saldo resultante: ${formatCurrency(created.balanceAfter, created.currency)}`,
+        });
 
         const targetAcc = created.accountNumber || accountNumber;
         if (targetAcc !== accountNumber) {
@@ -182,7 +222,14 @@ export default function App() {
         return created;
       } catch (err) {
         const apiErr = normalizeError(err);
+        const meta = resolveErrorMeta(apiErr);
         setTxFeedback({ type: 'error', error: apiErr });
+        pushToast({
+          variant: meta.category === 'validation' ? 'validation' : meta.category === 'business' ? 'business' : 'error',
+          title: meta.title,
+          code: `${apiErr.code} (${apiErr.status || 'ERR'})`,
+          message: apiErr.message,
+        });
         if (apiErr.isNetworkError) {
           setBackendStatus('offline');
         } else {
@@ -193,7 +240,15 @@ export default function App() {
         setSubmittingTx(false);
       }
     },
-    [accountNumber, movementFilters, loadAccountsList, loadSelectedAccount, loadMovements, markOnline]
+    [
+      accountNumber,
+      movementFilters,
+      loadAccountsList,
+      loadSelectedAccount,
+      loadMovements,
+      markOnline,
+      pushToast,
+    ]
   );
 
   const handleRunBatch = useCallback(async () => {
@@ -219,6 +274,16 @@ export default function App() {
       );
       setBatchErrorReportCsv(csvResult.status === 'fulfilled' ? csvResult.value : '');
 
+      pushToast({
+        variant: summary.status === 'COMPLETED' ? 'success' : 'validation',
+        title:
+          summary.status === 'COMPLETED'
+            ? `Job Batch #${summary.jobExecutionId} completado`
+            : `Job Batch #${summary.jobExecutionId} finalizado (${summary.status})`,
+        code: summary.status,
+        message: `Conciliados: ${summary.conciledCount} · Skip: ${summary.skipCount} · Duplicados: ${summary.duplicateCount}`,
+      });
+
       // Refrescamos cuentas, saldo e historial tras contabilización Batch
       await loadAccountsList();
       await Promise.all([
@@ -227,7 +292,14 @@ export default function App() {
       ]);
     } catch (err) {
       const apiErr = normalizeError(err);
+      const meta = resolveErrorMeta(apiErr);
       setBatchError(apiErr);
+      pushToast({
+        variant: meta.category === 'validation' ? 'validation' : 'error',
+        title: meta.title,
+        code: `${apiErr.code} (${apiErr.status || 'ERR'})`,
+        message: apiErr.message,
+      });
       if (apiErr.isNetworkError) {
         setBackendStatus('offline');
       } else {
@@ -245,6 +317,7 @@ export default function App() {
     loadSelectedAccount,
     loadMovements,
     markOnline,
+    pushToast,
   ]);
 
   return (
@@ -256,12 +329,15 @@ export default function App() {
       selectedAccount={selectedAccount}
       loadingAccount={loadingAccount}
       accountError={accountError}
+      onDismissAccountError={() => setAccountError(null)}
       movements={movements}
       movementsTotal={movementsTotal}
       backendStatus={backendStatus}
       lastSyncAt={lastSyncAt}
       onSelectAccount={handleSelectAccount}
       onRefreshAll={handleRefreshAll}
+      toasts={toasts}
+      onDismissToast={dismissToast}
     >
       {route === ROUTES.DASHBOARD && (
         <DashboardView
@@ -292,6 +368,7 @@ export default function App() {
             loadSelectedAccount(accountNumber);
             loadMovements(accountNumber, movementFilters);
           }}
+          onSelectAccount={handleSelectAccount}
           onCreateMovement={handleCreateMovement}
           submittingTx={submittingTx}
           txFeedback={txFeedback}
@@ -305,6 +382,7 @@ export default function App() {
           onChangeBatchInputResource={setBatchInputResource}
           runningBatch={runningBatch}
           batchError={batchError}
+          onDismissBatchError={() => setBatchError(null)}
           batchSummary={batchSummary}
           batchRecords={batchRecords}
           batchErrorReportCsv={batchErrorReportCsv}
