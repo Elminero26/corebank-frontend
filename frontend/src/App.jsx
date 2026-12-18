@@ -281,6 +281,7 @@ export default function App() {
         <OnlineOperationsView
           accountNumber={accountNumber}
           selectedAccount={selectedAccount}
+          loadingAccount={loadingAccount}
           movements={movements}
           movementsTotal={movementsTotal}
           loadingMovements={loadingMovements}

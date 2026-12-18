@@ -127,6 +127,11 @@ export const corebankApi = {
     });
   },
 
+  /** GET /api/v1/movements/{movementId} */
+  getMovementById(movementId) {
+    return request(`/api/v1/movements/${encodeURIComponent(movementId.trim())}`);
+  },
+
   /** POST /api/v1/movements */
   createMovement(payload) {
     return request('/api/v1/movements', {

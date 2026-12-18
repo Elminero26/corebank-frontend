@@ -1,6 +1,17 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, RefreshCw, Search } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  FlaskConical,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
+import { AccountBalanceCard } from '../components/AccountBalanceCard.jsx';
 import { ErrorAlert } from '../components/ErrorAlert.jsx';
+import { MovementDetailModal } from '../components/MovementDetailModal.jsx';
 import {
   MOVEMENT_STATUS_LABELS,
   MOVEMENT_TYPE_LABELS,
@@ -13,9 +24,22 @@ import {
   getTodayIsoDate,
 } from '../utils/formatters.js';
 
+const PAGE_SIZE_OPTIONS = [5, 10, 25];
+
+function getVisiblePageNumbers(currentPage, totalPages) {
+  if (totalPages <= 5) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages = new Set([1, totalPages, currentPage]);
+  if (currentPage > 1) pages.add(currentPage - 1);
+  if (currentPage < totalPages) pages.add(currentPage + 1);
+  return Array.from(pages).sort((a, b) => a - b);
+}
+
 export function OnlineOperationsView({
   accountNumber,
   selectedAccount,
+  loadingAccount,
   movements,
   movementsTotal,
   loadingMovements,
@@ -28,17 +52,25 @@ export function OnlineOperationsView({
   txFeedback,
   onClearFeedback,
 }) {
+  const today = getTodayIsoDate();
+
   const [form, setForm] = useState({
     accountNumber,
     movementType: 'CREDIT',
     amount: '',
     currency: selectedAccount?.currency || 'EUR',
-    operationDate: getTodayIsoDate(),
+    operationDate: today,
+    valueDate: today,
     concept: '',
     channel: 'WEB',
     reference: '',
   });
+
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortOrder, setSortOrder] = useState('date_desc');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
+  const [selectedMovementId, setSelectedMovementId] = useState(null);
 
   // Sincroniza cuenta y divisa cuando el usuario cambia la cuenta activa en cabecera
   useEffect(() => {
@@ -49,9 +81,91 @@ export function OnlineOperationsView({
     }));
   }, [accountNumber, selectedAccount?.currency]);
 
+  // Reset de paginación al cambiar cuenta, filtros, búsqueda u orden
+  useEffect(() => {
+    setPage(1);
+  }, [accountNumber, movementFilters.movementType, movementFilters.status, searchQuery, sortOrder, pageSize]);
+
   const handleFieldChange = (field, value) => {
     if (txFeedback) onClearFeedback();
-    setForm((prev) => ({ ...prev, [field]: value }));
+    setForm((prev) => {
+      if (field === 'operationDate' && prev.valueDate === prev.operationDate) {
+        return { ...prev, operationDate: value, valueDate: value };
+      }
+      return { ...prev, [field]: value };
+    });
+  };
+
+  const applyDemoPreset = (presetKey) => {
+    if (txFeedback) onClearFeedback();
+    const accCurrency = selectedAccount?.currency || 'EUR';
+    const currentBal = Number(selectedAccount?.balance ?? 1000);
+    const todayDate = getTodayIsoDate();
+    const stamp = String(Date.now()).slice(-4);
+
+    if (presetKey === 'credit_ok') {
+      setForm({
+        accountNumber,
+        movementType: 'CREDIT',
+        amount: '250.00',
+        currency: accCurrency,
+        operationDate: todayDate,
+        valueDate: todayDate,
+        concept: 'Abono transferencia recibida demo',
+        channel: 'WEB',
+        reference: `DEMO-CR-${stamp}`,
+      });
+    } else if (presetKey === 'debit_ok') {
+      setForm({
+        accountNumber,
+        movementType: 'DEBIT',
+        amount: '45.50',
+        currency: accCurrency,
+        operationDate: todayDate,
+        valueDate: todayDate,
+        concept: 'Pago recibo suministro eléctrico',
+        channel: 'MOBILE',
+        reference: `DEMO-DB-${stamp}`,
+      });
+    } else if (presetKey === 'err_funds') {
+      const excessive = (Math.max(currentBal, 100) + 500).toFixed(2);
+      setForm({
+        accountNumber,
+        movementType: 'DEBIT',
+        amount: excessive,
+        currency: accCurrency,
+        operationDate: todayDate,
+        valueDate: todayDate,
+        concept: 'Prueba cargo superior a saldo disponible',
+        channel: 'WEB',
+        reference: `TEST-422-FUNDS-${stamp}`,
+      });
+    } else if (presetKey === 'err_currency') {
+      const wrongCurrency = accCurrency === 'EUR' ? 'USD' : 'EUR';
+      setForm({
+        accountNumber,
+        movementType: 'CREDIT',
+        amount: '100.00',
+        currency: wrongCurrency,
+        operationDate: todayDate,
+        valueDate: todayDate,
+        concept: 'Prueba divisa incompatible con cuenta',
+        channel: 'WEB',
+        reference: `TEST-422-FX-${stamp}`,
+      });
+    } else if (presetKey === 'err_validation') {
+      setForm({
+        accountNumber,
+        movementType: 'DEBIT',
+        amount: '0',
+        currency: accCurrency,
+        operationDate: todayDate,
+        valueDate: todayDate,
+        concept: '',
+        channel: 'WEB',
+        reference: '',
+      });
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -67,7 +181,7 @@ export function OnlineOperationsView({
       amount: Number.isNaN(parsedAmount) ? null : parsedAmount,
       currency: String(form.currency || '').trim().toUpperCase(),
       operationDate: form.operationDate || null,
-      valueDate: form.operationDate || null,
+      valueDate: form.valueDate || form.operationDate || null,
       concept: String(form.concept || '').trim(),
       channel: form.channel || '',
       reference: String(form.reference || '').trim() || null,
@@ -84,21 +198,68 @@ export function OnlineOperationsView({
     }
   };
 
-  const filteredMovements = movements.filter((mov) => {
-    if (!searchQuery.trim()) return true;
+  // Filtrado por búsqueda y ordenación
+  const processedMovements = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return (
-      String(mov.concept || '').toLowerCase().includes(q) ||
-      String(mov.reference || '').toLowerCase().includes(q) ||
-      String(mov.movementId || '').toLowerCase().includes(q) ||
-      String(mov.channel || '').toLowerCase().includes(q)
-    );
-  });
+    const filtered = movements.filter((mov) => {
+      if (!q) return true;
+      return (
+        String(mov.concept || '').toLowerCase().includes(q) ||
+        String(mov.reference || '').toLowerCase().includes(q) ||
+        String(mov.movementId || '').toLowerCase().includes(q) ||
+        String(mov.channel || '').toLowerCase().includes(q)
+      );
+    });
+
+    const sorted = [...filtered];
+    sorted.sort((a, b) => {
+      if (sortOrder === 'amount_desc') {
+        return Number(b.amount || 0) - Number(a.amount || 0);
+      }
+      const timeA = new Date(a.createdAt || a.operationDate || 0).getTime();
+      const timeB = new Date(b.createdAt || b.operationDate || 0).getTime();
+      return sortOrder === 'date_asc' ? timeA - timeB : timeB - timeA;
+    });
+
+    return sorted;
+  }, [movements, searchQuery, sortOrder]);
+
+  const totalFiltered = processedMovements.length;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const endIndex = Math.min(startIndex + pageSize, totalFiltered);
+  const paginatedMovements = processedMovements.slice(startIndex, endIndex);
+  const pageNumbers = getVisiblePageNumbers(safePage, totalPages);
+
+  // Previsualización de saldo proyectado
+  const numericAmount = Number(form.amount);
+  const hasValidPreviewAmount =
+    selectedAccount &&
+    form.accountNumber.trim() === selectedAccount.accountNumber &&
+    form.amount !== '' &&
+    !Number.isNaN(numericAmount) &&
+    numericAmount > 0;
+  const currentBalanceNum = Number(selectedAccount?.balance ?? 0);
+  const projectedBalance = hasValidPreviewAmount
+    ? form.movementType === 'CREDIT'
+      ? currentBalanceNum + numericAmount
+      : currentBalanceNum - numericAmount
+    : null;
+  const wouldOverdraft = projectedBalance !== null && projectedBalance < 0;
 
   const isCredit = form.movementType === 'CREDIT';
 
   return (
     <section className="module-section" aria-label="Operaciones Online ASO y APX">
+      {/* Tarjeta dedicada de Saldo y Ficha de Cuenta */}
+      <AccountBalanceCard
+        accountNumber={accountNumber}
+        selectedAccount={selectedAccount}
+        loadingAccount={loadingAccount}
+        movements={movements}
+      />
+
       <div className="online-grid">
         {/* Tarjeta Nueva Transacción */}
         <article className="card">
@@ -106,12 +267,57 @@ export function OnlineOperationsView({
             <div>
               <h2 className="card__title">Nueva Transacción</h2>
               <p className="card__subtitle">
-                <code>POST /api/v1/movements</code> · Validación ASO + Contabilización APX
+                <code>POST /api/v1/movements</code> · Validación ASO + Reglas APX
               </p>
             </div>
           </div>
 
           <div className="card__body">
+            {/* Escenarios rápidos de prueba para entrevista */}
+            <div className="demo-presets">
+              <span className="demo-presets__label">
+                <FlaskConical size={13} aria-hidden="true" />
+                Escenarios rápidos:
+              </span>
+              <div className="demo-presets__chips">
+                <button
+                  type="button"
+                  className="preset-chip preset-chip--ok"
+                  onClick={() => applyDemoPreset('credit_ok')}
+                >
+                  +250 Ingreso
+                </button>
+                <button
+                  type="button"
+                  className="preset-chip"
+                  onClick={() => applyDemoPreset('debit_ok')}
+                >
+                  −45,50 Cargo
+                </button>
+                <button
+                  type="button"
+                  className="preset-chip preset-chip--warn"
+                  onClick={() => applyDemoPreset('err_funds')}
+                >
+                  422 Sin fondos
+                </button>
+                <button
+                  type="button"
+                  className="preset-chip preset-chip--warn"
+                  onClick={() => applyDemoPreset('err_currency')}
+                >
+                  422 Divisa
+                </button>
+                <button
+                  type="button"
+                  className="preset-chip preset-chip--warn"
+                  onClick={() => applyDemoPreset('err_validation')}
+                >
+                  400 Validación
+                </button>
+              </div>
+            </div>
+
             {txFeedback?.type === 'success' && (
               <div className="alert alert--success" role="status">
                 <div className="alert__header">
@@ -122,7 +328,15 @@ export function OnlineOperationsView({
                   <span className="alert__code">HTTP 201 · {txFeedback.movement.status}</span>
                 </div>
                 <p className="alert__message">
-                  Movimiento <code className="mono">{txFeedback.movement.movementId}</code> por{' '}
+                  Movimiento{' '}
+                  <button
+                    type="button"
+                    className="btn-link mono"
+                    onClick={() => setSelectedMovementId(txFeedback.movement.movementId)}
+                  >
+                    {txFeedback.movement.movementId}
+                  </button>{' '}
+                  por{' '}
                   <strong>
                     {formatCurrency(txFeedback.movement.amount, txFeedback.movement.currency)}
                   </strong>
@@ -217,6 +431,26 @@ export function OnlineOperationsView({
                 </div>
               </div>
 
+              {projectedBalance !== null && (
+                <div
+                  className={`balance-preview ${wouldOverdraft ? 'balance-preview--warn' : ''}`}
+                >
+                  <span className="balance-preview__label">Saldo estimado tras operación</span>
+                  <div className="balance-preview__values tabular-nums">
+                    <span>{formatCurrency(currentBalanceNum, selectedAccount.currency)}</span>
+                    <ArrowRight size={13} aria-hidden="true" />
+                    <strong className={wouldOverdraft ? 'text-negative' : 'text-positive'}>
+                      {formatCurrency(projectedBalance, selectedAccount.currency)}
+                    </strong>
+                  </div>
+                  {wouldOverdraft && (
+                    <span className="balance-preview__hint">
+                      Supera el saldo disponible (APX devolverá 422 APX_INSUFFICIENT_FUNDS)
+                    </span>
+                  )}
+                </div>
+              )}
+
               <div className="form-group">
                 <label className="field-label" htmlFor="txConcept">
                   Concepto
@@ -235,7 +469,7 @@ export function OnlineOperationsView({
               <div className="form-row form-row--2">
                 <div className="form-group">
                   <label className="field-label" htmlFor="txOperationDate">
-                    Fecha de operación
+                    Fecha operación
                   </label>
                   <input
                     id="txOperationDate"
@@ -246,6 +480,21 @@ export function OnlineOperationsView({
                   />
                 </div>
 
+                <div className="form-group">
+                  <label className="field-label" htmlFor="txValueDate">
+                    Fecha valor <span className="label-optional">(opc.)</span>
+                  </label>
+                  <input
+                    id="txValueDate"
+                    type="date"
+                    className="input"
+                    value={form.valueDate}
+                    onChange={(e) => handleFieldChange('valueDate', e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="form-row form-row--2">
                 <div className="form-group">
                   <label className="field-label" htmlFor="txChannel">
                     Canal de origen
@@ -263,21 +512,21 @@ export function OnlineOperationsView({
                     ))}
                   </select>
                 </div>
-              </div>
 
-              <div className="form-group">
-                <label className="field-label" htmlFor="txReference">
-                  Referencia externa <span className="label-optional">(opcional)</span>
-                </label>
-                <input
-                  id="txReference"
-                  type="text"
-                  maxLength={64}
-                  className="input input--mono"
-                  value={form.reference}
-                  onChange={(e) => handleFieldChange('reference', e.target.value)}
-                  placeholder="REF-20261218-0001"
-                />
+                <div className="form-group">
+                  <label className="field-label" htmlFor="txReference">
+                    Referencia <span className="label-optional">(opc.)</span>
+                  </label>
+                  <input
+                    id="txReference"
+                    type="text"
+                    maxLength={64}
+                    className="input input--mono"
+                    value={form.reference}
+                    onChange={(e) => handleFieldChange('reference', e.target.value)}
+                    placeholder="REF-2026-0001"
+                  />
+                </div>
               </div>
 
               <div className="form-actions">
@@ -296,14 +545,14 @@ export function OnlineOperationsView({
           </div>
         </article>
 
-        {/* Tarjeta Historial de Movimientos */}
+        {/* Tarjeta Historial Paginado de Movimientos */}
         <article className="card card--table">
           <div className="card__header card__header--wrap">
             <div>
               <h2 className="card__title">Historial de Movimientos</h2>
               <p className="card__subtitle">
-                <code>GET /api/v1/movements</code> · Cuenta{' '}
-                <span className="mono">{accountNumber}</span> ({movementsTotal} registros)
+                <code>GET /api/v1/movements</code> · {movementsTotal} registros en servidor · pulsa
+                una fila para ver detalle
               </p>
             </div>
 
@@ -347,6 +596,17 @@ export function OnlineOperationsView({
                 <option value="REJECTED">Rechazado</option>
               </select>
 
+              <select
+                className="input input--sm"
+                aria-label="Ordenar movimientos"
+                value={sortOrder}
+                onChange={(e) => setSortOrder(e.target.value)}
+              >
+                <option value="date_desc">Más recientes</option>
+                <option value="date_asc">Más antiguos</option>
+                <option value="amount_desc">Mayor importe</option>
+              </select>
+
               <button
                 type="button"
                 className="btn btn--secondary btn--sm"
@@ -369,7 +629,7 @@ export function OnlineOperationsView({
                 <span className="spinner spinner--dark" aria-hidden="true" />
                 <span>Consultando movimientos en Capa ASO...</span>
               </div>
-            ) : filteredMovements.length === 0 ? (
+            ) : paginatedMovements.length === 0 ? (
               <div className="table-state table-state--muted">
                 <p className="empty-title">
                   {movements.length === 0
@@ -383,72 +643,173 @@ export function OnlineOperationsView({
                 </p>
               </div>
             ) : (
-              <div className="table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Fecha</th>
-                      <th>Concepto</th>
-                      <th>Tipo</th>
-                      <th className="col-right">Importe</th>
-                      <th>Estado</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredMovements.map((mov) => {
-                      const credit = mov.movementType === 'CREDIT';
-                      return (
-                        <tr key={mov.movementId}>
-                          <td className="col-date">
-                            <div className="cell-primary tabular-nums">
-                              {formatDate(mov.operationDate)}
-                            </div>
-                            <div className="cell-secondary tabular-nums">
-                              {formatDateTime(mov.createdAt)}
-                            </div>
-                          </td>
-                          <td>
-                            <div className="cell-primary">{mov.concept}</div>
-                            <div className="cell-secondary mono">
-                              {mov.channel}
-                              {mov.reference ? ` · ${mov.reference}` : ''}
-                            </div>
-                          </td>
-                          <td>
-                            <span className={`badge ${credit ? 'badge--credit' : 'badge--debit'}`}>
-                              {MOVEMENT_TYPE_LABELS[mov.movementType] || mov.movementType}
-                            </span>
-                          </td>
-                          <td className="col-right tabular-nums">
-                            <div
-                              className={`cell-amount ${credit ? 'text-positive' : 'text-negative'}`}
+              <>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Fecha</th>
+                        <th>Concepto</th>
+                        <th>Tipo</th>
+                        <th className="col-right">Importe</th>
+                        <th>Estado</th>
+                        <th className="col-right">Detalle</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginatedMovements.map((mov) => {
+                        const credit = mov.movementType === 'CREDIT';
+                        return (
+                          <tr
+                            key={mov.movementId}
+                            className="row-clickable"
+                            onClick={() => setSelectedMovementId(mov.movementId)}
+                          >
+                            <td className="col-date">
+                              <div className="cell-primary tabular-nums">
+                                {formatDate(mov.operationDate)}
+                              </div>
+                              <div className="cell-secondary tabular-nums">
+                                {formatDateTime(mov.createdAt)}
+                              </div>
+                            </td>
+                            <td>
+                              <div className="cell-primary">{mov.concept}</div>
+                              <div className="cell-secondary mono">
+                                {mov.channel}
+                                {mov.reference ? ` · ${mov.reference}` : ''}
+                              </div>
+                            </td>
+                            <td>
+                              <span
+                                className={`badge ${credit ? 'badge--credit' : 'badge--debit'}`}
+                              >
+                                {MOVEMENT_TYPE_LABELS[mov.movementType] || mov.movementType}
+                              </span>
+                            </td>
+                            <td className="col-right tabular-nums">
+                              <div
+                                className={`cell-amount ${
+                                  credit ? 'text-positive' : 'text-negative'
+                                }`}
+                              >
+                                {credit ? '+' : '−'}
+                                {formatCurrency(mov.amount, mov.currency)}
+                              </div>
+                              <div className="cell-secondary">
+                                Saldo: {formatCurrency(mov.balanceAfter, mov.currency)}
+                              </div>
+                            </td>
+                            <td>
+                              <span
+                                className={`badge badge--status-${String(
+                                  mov.status || ''
+                                ).toLowerCase()}`}
+                              >
+                                {MOVEMENT_STATUS_LABELS[mov.status] || mov.status}
+                              </span>
+                            </td>
+                            <td className="col-right">
+                              <button
+                                type="button"
+                                className="btn-icon"
+                                title="Ver detalle del movimiento (GET /api/v1/movements/{id})"
+                                aria-label={`Ver detalle del movimiento ${mov.movementId}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedMovementId(mov.movementId);
+                                }}
+                              >
+                                <Eye size={15} />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Barra de Paginación */}
+                <div className="pagination-bar" aria-label="Paginación de movimientos">
+                  <div className="pagination-bar__info tabular-nums">
+                    Mostrando <strong>{startIndex + 1}</strong>–<strong>{endIndex}</strong> de{' '}
+                    <strong>{totalFiltered}</strong> movimientos
+                  </div>
+
+                  <div className="pagination-bar__controls">
+                    <label className="pagination-size">
+                      <span>Filas:</span>
+                      <select
+                        className="input input--sm"
+                        value={pageSize}
+                        onChange={(e) => setPageSize(Number(e.target.value))}
+                        aria-label="Filas por página"
+                      >
+                        {PAGE_SIZE_OPTIONS.map((size) => (
+                          <option key={size} value={size}>
+                            {size}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <div className="pagination-buttons">
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--sm"
+                        disabled={safePage <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        aria-label="Página anterior"
+                      >
+                        <ChevronLeft size={14} />
+                        Anterior
+                      </button>
+
+                      {pageNumbers.map((num, index) => {
+                        const prevNum = pageNumbers[index - 1];
+                        const showEllipsis = prevNum && num - prevNum > 1;
+                        return (
+                          <span key={num} className="pagination-page-group">
+                            {showEllipsis && <span className="pagination-ellipsis">…</span>}
+                            <button
+                              type="button"
+                              className={`page-btn tabular-nums ${
+                                num === safePage ? 'is-active' : ''
+                              }`}
+                              onClick={() => setPage(num)}
+                              aria-current={num === safePage ? 'page' : undefined}
                             >
-                              {credit ? '+' : '−'}
-                              {formatCurrency(mov.amount, mov.currency)}
-                            </div>
-                            <div className="cell-secondary">
-                              Saldo: {formatCurrency(mov.balanceAfter, mov.currency)}
-                            </div>
-                          </td>
-                          <td>
-                            <span
-                              className={`badge badge--status-${String(
-                                mov.status || ''
-                              ).toLowerCase()}`}
-                            >
-                              {MOVEMENT_STATUS_LABELS[mov.status] || mov.status}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                              {num}
+                            </button>
+                          </span>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--sm"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        aria-label="Página siguiente"
+                      >
+                        Siguiente
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </>
             )}
           </div>
         </article>
       </div>
+
+      {/* Modal de detalle consumiendo GET /api/v1/movements/{movementId} */}
+      <MovementDetailModal
+        movementId={selectedMovementId}
+        onClose={() => setSelectedMovementId(null)}
+      />
     </section>
   );
 }

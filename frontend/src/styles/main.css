@@ -1331,6 +1331,550 @@ code {
 }
 
 /* ==========================================================================
+   Account Balance Hero Card (Vista Cuentas y Movimientos)
+   ========================================================================== */
+.account-hero {
+  border-color: var(--slate-200);
+}
+
+.account-hero__main {
+  padding: 1.35rem 1.5rem;
+  background: linear-gradient(135deg, var(--navy-950) 0%, var(--navy-900) 55%, var(--navy-800) 100%);
+  color: var(--white);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.account-hero__left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.account-hero__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.74rem;
+  color: var(--slate-300);
+  flex-wrap: wrap;
+}
+
+.account-hero__icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+  display: grid;
+  place-items: center;
+}
+
+.account-hero__holder {
+  margin: 0.15rem 0 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.account-hero__iban-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.account-hero__iban {
+  font-size: 0.84rem;
+  color: var(--slate-300);
+  letter-spacing: 0.03em;
+}
+
+.copy-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--slate-200);
+  font-family: inherit;
+  font-size: 0.71rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.copy-pill:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--white);
+}
+
+.detail-item .copy-pill {
+  border-color: var(--slate-300);
+  background: var(--white);
+  color: var(--navy-800);
+}
+
+.detail-item .copy-pill:hover {
+  background: var(--slate-100);
+  color: var(--navy-900);
+}
+
+.account-hero__balance-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+}
+
+.account-hero__balance-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--slate-300);
+  font-weight: 600;
+}
+
+.account-hero__balance {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.account-hero__updated {
+  font-size: 0.74rem;
+  color: var(--slate-400);
+}
+
+.account-hero__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--slate-200);
+  background: var(--white);
+}
+
+.flow-stat {
+  padding: 0.9rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  border-right: 1px solid var(--slate-100);
+}
+
+.flow-stat:last-child {
+  border-right: 0;
+}
+
+.flow-stat__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--slate-500);
+}
+
+.flow-stat__value {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.account-hero__notice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.72rem 1.25rem;
+  background: var(--amber-100);
+  color: var(--amber-700);
+  border-top: 1px solid #fde68a;
+  font-size: 0.8rem;
+}
+
+/* ==========================================================================
+   Demo Presets & Balance Preview (Formulario Transacción)
+   ========================================================================== */
+.demo-presets {
+  margin-bottom: 1rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--slate-50);
+  border: 1px solid var(--slate-200);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.demo-presets__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--slate-500);
+}
+
+.demo-presets__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.preset-chip {
+  appearance: none;
+  border: 1px solid var(--slate-300);
+  background: var(--white);
+  color: var(--navy-800);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.preset-chip:hover {
+  background: var(--slate-100);
+  border-color: var(--slate-400);
+}
+
+.preset-chip--ok {
+  border-color: var(--green-200);
+  color: var(--green-700);
+  background: var(--green-50);
+}
+
+.preset-chip--ok:hover {
+  background: var(--green-100);
+}
+
+.preset-chip--warn {
+  border-color: var(--red-200);
+  color: var(--red-700);
+  background: var(--red-50);
+}
+
+.preset-chip--warn:hover {
+  background: var(--red-100);
+}
+
+.balance-preview {
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: var(--slate-50);
+  border: 1px solid var(--slate-200);
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  font-size: 0.78rem;
+}
+
+.balance-preview--warn {
+  background: var(--red-50);
+  border-color: var(--red-200);
+}
+
+.balance-preview__label {
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--slate-500);
+}
+
+.balance-preview__values {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--navy-800);
+}
+
+.balance-preview__hint {
+  font-size: 0.72rem;
+  color: var(--red-700);
+}
+
+/* ==========================================================================
+   Table Row Interaction, Pagination & Movement Detail Modal
+   ========================================================================== */
+.row-clickable {
+  cursor: pointer;
+}
+
+.btn-icon {
+  appearance: none;
+  border: 1px solid var(--slate-200);
+  background: var(--white);
+  color: var(--slate-600);
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.btn-icon:hover {
+  background: var(--brand-50);
+  border-color: var(--brand-100);
+  color: var(--brand-700);
+}
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  padding: 0.8rem 1rem;
+  border-top: 1px solid var(--slate-200);
+  background: var(--slate-50);
+  font-size: 0.79rem;
+  color: var(--slate-600);
+}
+
+.pagination-bar__controls {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.pagination-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+}
+
+.pagination-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.pagination-page-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.pagination-ellipsis {
+  padding-inline: 0.25rem;
+  color: var(--slate-400);
+}
+
+.page-btn {
+  appearance: none;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 0.45rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--slate-300);
+  background: var(--white);
+  color: var(--navy-800);
+  font-family: inherit;
+  font-size: 0.79rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.page-btn:hover:not(.is-active) {
+  background: var(--slate-100);
+}
+
+.page-btn.is-active {
+  background: var(--navy-900);
+  border-color: var(--navy-900);
+  color: var(--white);
+}
+
+/* Modal Recibo de Movimiento */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(9, 16, 32, 0.58);
+  backdrop-filter: blur(2px);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  z-index: 60;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 560px;
+  max-height: 90vh;
+  background: var(--white);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--slate-200);
+  box-shadow: 0 24px 48px rgba(9, 16, 32, 0.25);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-card__header {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--slate-200);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.modal-card__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.modal-card__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--brand-50);
+  color: var(--brand-700);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.modal-card__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.modal-card__endpoint {
+  margin: 0.15rem 0 0;
+  font-size: 0.72rem;
+  color: var(--slate-500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modal-close {
+  appearance: none;
+  border: 1px solid var(--slate-200);
+  background: var(--white);
+  color: var(--slate-600);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.modal-close:hover {
+  background: var(--slate-100);
+  color: var(--navy-900);
+}
+
+.modal-card__body {
+  padding: 1.25rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.modal-card__footer {
+  padding: 0.85rem 1.25rem;
+  border-top: 1px solid var(--slate-200);
+  background: var(--slate-50);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.receipt-hero {
+  padding: 1.1rem 1.15rem;
+  border-radius: var(--radius-md);
+  background: var(--slate-50);
+  border: 1px solid var(--slate-200);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.receipt-hero__badges {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.receipt-hero__amount {
+  font-size: 1.85rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.receipt-hero__concept {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--navy-800);
+}
+
+.detail-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem 1rem;
+}
+
+.detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--slate-100);
+}
+
+.detail-item--full {
+  grid-column: 1 / -1;
+}
+
+.detail-item dt {
+  font-size: 0.71rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--slate-500);
+}
+
+.detail-item dd {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--navy-900);
+  word-break: break-word;
+}
+
+.detail-item__copy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
    Footer & Animations
    ========================================================================== */
 .footer {
@@ -1447,8 +1991,23 @@ code {
 
 @media (max-width: 560px) {
   .accounts-grid,
-  .form-row--2 {
+  .form-row--2,
+  .account-hero__stats,
+  .detail-grid {
     grid-template-columns: 1fr;
+  }
+
+  .account-hero__balance-box {
+    align-items: flex-start;
+  }
+
+  .flow-stat {
+    border-right: 0;
+    border-bottom: 1px solid var(--slate-100);
+  }
+
+  .flow-stat:last-child {
+    border-bottom: 0;
   }
 
   .search-box__input {
