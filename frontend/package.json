@@ -1,15 +1,21 @@
 {
   "name": "corebank-simulator-frontend",
   "private": true,
-  "version": "1.0.0",
-  "description": "Frontend ligero para CoreBank Simulator (ASO/APX REST + LRBA/Spring Batch)",
+  "version": "1.1.0",
+  "description": "Frontend banca digital (React + Vite) para CoreBank Simulator (ASO/APX REST + LRBA/Spring Batch)",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
   },
+  "dependencies": {
+    "lucide-react": "^0.487.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
   "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
     "vite": "^6.2.0"
   }
 }
