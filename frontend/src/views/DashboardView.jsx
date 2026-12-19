@@ -215,25 +215,27 @@ export function DashboardView({
 
                 <div className="mini-metrics">
                   <div className="mini-metric">
-                    <span className="mini-metric__label">Procesados OK</span>
+                    <span className="mini-metric__label">OK</span>
                     <span className="mini-metric__value text-positive tabular-nums">
                       {batchSummary.conciledCount}
                     </span>
                   </div>
                   <div className="mini-metric">
-                    <span className="mini-metric__label">Skip / Error</span>
+                    <span className="mini-metric__label">KO</span>
                     <span className="mini-metric__value text-negative tabular-nums">
-                      {batchSummary.skipCount}
+                      {batchSummary.rejectedCount}
                     </span>
                   </div>
                   <div className="mini-metric">
-                    <span className="mini-metric__label">Total lote</span>
-                    <span className="mini-metric__value tabular-nums">{batchTotal}</span>
+                    <span className="mini-metric__label">Saltados</span>
+                    <span className="mini-metric__value tabular-nums">
+                      {batchSummary.skipCount}
+                    </span>
                   </div>
                 </div>
 
                 <p className="batch-summary-card__meta">
-                  Rechazos totales: <strong>{batchSummary.rejectedCount}</strong> · Duplicados:{' '}
+                  Total lote: <strong>{batchTotal}</strong> · Duplicados:{' '}
                   <strong>{batchSummary.duplicateCount}</strong> ·{' '}
                   {formatDateTime(batchSummary.finishedAt || batchSummary.startedAt)}
                 </p>

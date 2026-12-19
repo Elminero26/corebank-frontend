@@ -44,8 +44,10 @@ export default function App() {
 
   const [batchInputResource, setBatchInputResource] = useState('');
   const [runningBatch, setRunningBatch] = useState(false);
+  const [loadingBatchDetail, setLoadingBatchDetail] = useState(false);
   const [batchError, setBatchError] = useState(null);
   const [batchSummary, setBatchSummary] = useState(null);
+  const [batchHistory, setBatchHistory] = useState([]);
   const [batchRecords, setBatchRecords] = useState([]);
   const [batchErrorReportCsv, setBatchErrorReportCsv] = useState('');
 
@@ -260,6 +262,10 @@ export default function App() {
       const resource = batchInputResource.trim() || undefined;
       const summary = await corebankApi.runReconciliation(resource);
       setBatchSummary(summary);
+      setBatchHistory((prev) => [
+        summary,
+        ...prev.filter((item) => item.jobExecutionId !== summary.jobExecutionId),
+      ]);
       markOnline();
 
       const [detailResult, csvResult] = await Promise.allSettled([
@@ -281,7 +287,7 @@ export default function App() {
             ? `Job Batch #${summary.jobExecutionId} completado`
             : `Job Batch #${summary.jobExecutionId} finalizado (${summary.status})`,
         code: summary.status,
-        message: `Conciliados: ${summary.conciledCount} · Skip: ${summary.skipCount} · Duplicados: ${summary.duplicateCount}`,
+        message: `OK: ${summary.conciledCount} · KO: ${summary.rejectedCount} · Skip: ${summary.skipCount} · Duplicados: ${summary.duplicateCount}`,
       });
 
       // Refrescamos cuentas, saldo e historial tras contabilización Batch
@@ -319,6 +325,59 @@ export default function App() {
     markOnline,
     pushToast,
   ]);
+
+  const handleLoadBatchExecution = useCallback(
+    async (jobExecutionId) => {
+      if (loadingBatchDetail || runningBatch) return;
+      const cleaned = String(jobExecutionId ?? '').trim();
+      if (!cleaned) return;
+
+      setLoadingBatchDetail(true);
+      setBatchError(null);
+
+      try {
+        const detail = await corebankApi.getReconciliationDetail(cleaned);
+        const summary = detail?.summary || null;
+        const records = Array.isArray(detail?.records) ? detail.records : [];
+
+        setBatchSummary(summary);
+        setBatchRecords(records);
+        markOnline();
+
+        if (summary) {
+          setBatchHistory((prev) => [
+            summary,
+            ...prev.filter((item) => item.jobExecutionId !== summary.jobExecutionId),
+          ]);
+        }
+
+        try {
+          const csv = await corebankApi.getErrorReportCsv(cleaned);
+          setBatchErrorReportCsv(csv || '');
+        } catch {
+          setBatchErrorReportCsv('');
+        }
+      } catch (err) {
+        const apiErr = normalizeError(err);
+        const meta = resolveErrorMeta(apiErr);
+        setBatchError(apiErr);
+        pushToast({
+          variant: meta.category === 'validation' ? 'validation' : 'error',
+          title: meta.title,
+          code: `${apiErr.code} (${apiErr.status || 'ERR'})`,
+          message: apiErr.message,
+        });
+        if (apiErr.isNetworkError) {
+          setBackendStatus('offline');
+        } else {
+          setBackendStatus('online');
+        }
+      } finally {
+        setLoadingBatchDetail(false);
+      }
+    },
+    [loadingBatchDetail, runningBatch, markOnline, pushToast]
+  );
 
   return (
     <AppShell
@@ -381,12 +440,15 @@ export default function App() {
           batchInputResource={batchInputResource}
           onChangeBatchInputResource={setBatchInputResource}
           runningBatch={runningBatch}
+          loadingBatchDetail={loadingBatchDetail}
           batchError={batchError}
           onDismissBatchError={() => setBatchError(null)}
           batchSummary={batchSummary}
+          batchHistory={batchHistory}
           batchRecords={batchRecords}
           batchErrorReportCsv={batchErrorReportCsv}
           onRunBatch={handleRunBatch}
+          onLoadBatchExecution={handleLoadBatchExecution}
         />
       )}
     </AppShell>
