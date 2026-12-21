@@ -1,4 +1,30 @@
 const ERROR_CATALOG = {
+  // 401 / 403 · Seguridad y Sesión JWT
+  AUTH_INVALID_CREDENTIALS: {
+    category: 'business',
+    badgeLabel: 'Autenticación JWT',
+    title: 'Credenciales incorrectas',
+    suggestion: 'Comprueba tu usuario y contraseña e inténtalo de nuevo.',
+  },
+  AUTH_SESSION_EXPIRED: {
+    category: 'validation',
+    badgeLabel: 'Sesión Expirada',
+    title: 'Tu sesión JWT ha caducado o no es válida',
+    suggestion: 'Vuelve a iniciar sesión para obtener un nuevo token Bearer.',
+  },
+  ASO_UNAUTHORIZED: {
+    category: 'validation',
+    badgeLabel: 'No autorizado',
+    title: 'Autenticación requerida',
+    suggestion: 'Inicia sesión para enviar la cabecera Authorization: Bearer <token>.',
+  },
+  ASO_FORBIDDEN: {
+    category: 'business',
+    badgeLabel: 'Acceso denegado (403)',
+    title: 'Permisos insuficientes para esta operación',
+    suggestion: 'Tu usuario está autenticado, pero tu rol JWT no tiene acceso a este recurso.',
+  },
+
   // 400 · Validación y contrato ASO
   ASO_VALIDATION_ERROR: {
     category: 'validation',
@@ -121,6 +147,8 @@ const ERROR_CATALOG = {
 };
 
 export const FIELD_LABELS = {
+  username: 'Usuario',
+  password: 'Contraseña',
   accountNumber: 'Cuenta (IBAN)',
   movementType: 'Tipo de operación',
   amount: 'Importe',
@@ -155,6 +183,12 @@ export function resolveErrorMeta(error) {
   }
   if (error.status === 400) {
     return ERROR_CATALOG.ASO_VALIDATION_ERROR;
+  }
+  if (error.status === 401) {
+    return ERROR_CATALOG.AUTH_SESSION_EXPIRED;
+  }
+  if (error.status === 403) {
+    return ERROR_CATALOG.ASO_FORBIDDEN;
   }
   if (error.status === 422) {
     return {

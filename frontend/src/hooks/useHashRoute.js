@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export const ROUTES = {
+  LOGIN: '/login',
   DASHBOARD: '/dashboard',
   ONLINE: '/operaciones',
   BATCH: '/batch',

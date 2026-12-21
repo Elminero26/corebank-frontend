@@ -16,12 +16,20 @@ export default defineConfig(({ mode }) => {
           target: backendTarget,
           changeOrigin: true,
         },
+        '/v1': {
+          target: backendTarget,
+          changeOrigin: true,
+        },
       },
     },
     preview: {
       port: 4173,
       proxy: {
         '/api': {
+          target: backendTarget,
+          changeOrigin: true,
+        },
+        '/v1': {
           target: backendTarget,
           changeOrigin: true,
         },

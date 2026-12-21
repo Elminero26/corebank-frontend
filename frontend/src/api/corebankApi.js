@@ -1,4 +1,18 @@
+import { getActiveToken } from '../utils/authStorage.js';
+
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+export const AUTH_LOGIN_PATH = import.meta.env.VITE_AUTH_LOGIN_PATH || '/v1/auth/login';
+const FALLBACK_AUTH_LOGIN_PATH =
+  AUTH_LOGIN_PATH === '/v1/auth/login' ? '/api/v1/auth/login' : null;
+
+let unauthorizedHandler = null;
+
+/**
+ * Registra un callback global para reaccionar ante respuestas HTTP 401 Unauthorized.
+ */
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = typeof handler === 'function' ? handler : null;
+}
 
 /**
  * Error tipado que refleja exactamente el contrato ErrorResponse de GlobalExceptionHandler (@RestControllerAdvice):
@@ -32,7 +46,7 @@ function buildUrl(path, queryParams = {}) {
 }
 
 async function request(path, options = {}) {
-  const { method = 'GET', body, query, expectText = false } = options;
+  const { method = 'GET', body, query, expectText = false, skipAuth = false } = options;
   const url = buildUrl(path, query);
 
   const headers = {
@@ -40,6 +54,12 @@ async function request(path, options = {}) {
   };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
+  }
+  if (!skipAuth) {
+    const token = getActiveToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
   }
 
   let response;
@@ -64,6 +84,8 @@ async function request(path, options = {}) {
   const isJson = contentType.includes('application/json');
 
   if (!response.ok) {
+    let apiError;
+
     if (isJson) {
       let errorBody = {};
       try {
@@ -71,9 +93,25 @@ async function request(path, options = {}) {
       } catch {
         errorBody = {};
       }
-      throw new ApiError({
-        code: errorBody.code || `HTTP_${response.status}`,
-        message: errorBody.message || `Error HTTP ${response.status} (${response.statusText})`,
+      apiError = new ApiError({
+        code:
+          errorBody.code ||
+          (response.status === 401
+            ? skipAuth
+              ? 'AUTH_INVALID_CREDENTIALS'
+              : 'AUTH_SESSION_EXPIRED'
+            : response.status === 403
+              ? 'ASO_FORBIDDEN'
+              : `HTTP_${response.status}`),
+        message:
+          errorBody.message ||
+          (response.status === 401
+            ? skipAuth
+              ? 'Usuario o contraseña incorrectos.'
+              : 'Tu sesión JWT ha expirado o el token no es válido.'
+            : response.status === 403
+              ? 'No tienes permisos suficientes para realizar esta operación.'
+              : `Error HTTP ${response.status} (${response.statusText})`),
         status: errorBody.status ?? response.status,
         error: errorBody.error || response.statusText,
         timestamp: errorBody.timestamp,
@@ -81,21 +119,41 @@ async function request(path, options = {}) {
         traceId: errorBody.traceId || response.headers.get('X-Correlation-Id'),
         errors: errorBody.errors || [],
       });
+    } else {
+      const rawText = await response.text().catch(() => '');
+      const isProxyDown = response.status >= 502 && response.status <= 504;
+      apiError = new ApiError({
+        code: isProxyDown
+          ? 'BACKEND_UNREACHABLE'
+          : response.status === 401
+            ? skipAuth
+              ? 'AUTH_INVALID_CREDENTIALS'
+              : 'AUTH_SESSION_EXPIRED'
+            : response.status === 403
+              ? 'ASO_FORBIDDEN'
+              : `HTTP_${response.status}`,
+        message: isProxyDown
+          ? 'El backend CoreBank en localhost:8080 no responde (verifica que Spring Boot esté ejecutándose).'
+          : response.status === 401
+            ? skipAuth
+              ? 'Usuario o contraseña incorrectos.'
+              : 'Tu sesión JWT ha expirado o el token no es válido.'
+            : response.status === 403
+              ? 'No tienes permisos suficientes para realizar esta operación.'
+              : rawText || `Error HTTP ${response.status} (${response.statusText})`,
+        status: response.status,
+        error: response.statusText,
+        path,
+        traceId: response.headers.get('X-Correlation-Id'),
+        isNetworkError: isProxyDown,
+      });
     }
 
-    const rawText = await response.text().catch(() => '');
-    const isProxyDown = response.status >= 502 && response.status <= 504;
-    throw new ApiError({
-      code: isProxyDown ? 'BACKEND_UNREACHABLE' : `HTTP_${response.status}`,
-      message: isProxyDown
-        ? 'El backend CoreBank en localhost:8080 no responde (verifica que Spring Boot esté ejecutándose).'
-        : rawText || `Error HTTP ${response.status} (${response.statusText})`,
-      status: response.status,
-      error: response.statusText,
-      path,
-      traceId: response.headers.get('X-Correlation-Id'),
-      isNetworkError: isProxyDown,
-    });
+    if (response.status === 401 && !skipAuth && unauthorizedHandler) {
+      unauthorizedHandler(apiError);
+    }
+
+    throw apiError;
   }
 
   if (expectText) {
@@ -110,6 +168,29 @@ async function request(path, options = {}) {
 }
 
 export const corebankApi = {
+  /**
+   * POST /v1/auth/login (con fallback automático a /api/v1/auth/login si el primero devuelve 404).
+   */
+  async login({ username, password }) {
+    const payload = { username, password };
+    try {
+      return await request(AUTH_LOGIN_PATH, {
+        method: 'POST',
+        body: payload,
+        skipAuth: true,
+      });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404 && FALLBACK_AUTH_LOGIN_PATH) {
+        return request(FALLBACK_AUTH_LOGIN_PATH, {
+          method: 'POST',
+          body: payload,
+          skipAuth: true,
+        });
+      }
+      throw err;
+    }
+  },
+
   /** GET /api/v1/accounts */
   listAccounts() {
     return request('/api/v1/accounts');

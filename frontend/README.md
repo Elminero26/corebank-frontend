@@ -37,6 +37,7 @@ npm run preview
 
 La aplicación usa un **App Shell tipo banca digital** con barra lateral fija (responsive en móvil) y enrutado por hash para conservar la vista al recargar (`F5`):
 
+- `#/login` — **Login JWT:** autenticación contra `POST /v1/auth/login` (con fallback a `/api/v1/auth/login` y Modo Demo JWT local opcional), guardado de sesión en `sessionStorage`/`localStorage` e inyección automática de `Authorization: Bearer <token>`.
 - `#/dashboard` — **Dashboard (Resumen Bancario):** tarjetas clicables de todas las cuentas bancarias, KPIs en cabecera, accesos rápidos, últimos 5 movimientos y estado del último Job Batch.
 - `#/operaciones` — **Cuentas y Movimientos (ASO / APX):** formulario de *Nueva Transacción* (`POST /api/v1/movements`) con visualización de errores de `@RestControllerAdvice` (`code`, `status`, `traceId`, `errors[]`) e *Historial de Movimientos* (`GET /api/v1/movements`) con buscador y filtros.
 - `#/batch` — **Conciliación Batch (LRBA / Spring Batch):** ejecución de `reconciliationJob` (`POST /api/v1/batch/reconciliation/run`), tarjetas de métricas (`Procesados OK`, `Omitidos / Error (Skip)`, `Total`), tabla y consola raw de `error_report.csv` con descarga, y auditoría completa (`reconciliation_records`).
@@ -45,6 +46,7 @@ La aplicación usa un **App Shell tipo banca digital** con barra lateral fija (r
 
 | Módulo | Método y Ruta | Uso en la interfaz |
 | --- | --- | --- |
+| Seguridad (JWT) | `POST /v1/auth/login` | Inicio de sesión JWT (fallback automático a `/api/v1/auth/login`) e inyección `Authorization: Bearer <token>` |
 | Cuentas (ASO/APX) | `GET /api/v1/accounts` | Tarjetas del Dashboard, selector de cuentas y estado Online/Offline |
 | Cuentas (ASO/APX) | `GET /api/v1/accounts/{accountNumber}` | KPI de saldo actual y estado operativo (`ACTIVE`/`BLOCKED`) |
 | Movimientos (ASO/APX) | `POST /api/v1/movements` | Formulario **Nueva Transacción** |

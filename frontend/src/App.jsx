@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, corebankApi } from './api/corebankApi.js';
+import { ApiError, corebankApi, setUnauthorizedHandler } from './api/corebankApi.js';
 import { AppShell } from './components/AppShell.jsx';
+import { ToastStack } from './components/ToastStack.jsx';
 import { ROUTES, useHashRoute } from './hooks/useHashRoute.js';
+import {
+  buildSessionFromLogin,
+  clearStoredSession,
+  createDemoSession,
+  isSessionExpired,
+  loadStoredSession,
+  saveSession,
+} from './utils/authStorage.js';
 import { DEFAULT_ACCOUNT_NUMBER } from './utils/constants.js';
 import { resolveErrorMeta } from './utils/errorCatalog.js';
 import { formatCurrency } from './utils/formatters.js';
 import { BatchReconciliationView } from './views/BatchReconciliationView.jsx';
 import { DashboardView } from './views/DashboardView.jsx';
+import { LoginView } from './views/LoginView.jsx';
 import { OnlineOperationsView } from './views/OnlineOperationsView.jsx';
 
 function normalizeError(err) {
@@ -20,6 +30,12 @@ function normalizeError(err) {
 
 export default function App() {
   const { route, navigate } = useHashRoute();
+
+  const [session, setSession] = useState(() => loadStoredSession());
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [authError, setAuthError] = useState(null);
+  const [sessionNotice, setSessionNotice] = useState(null);
+  const postLoginRouteRef = useRef(ROUTES.DASHBOARD);
 
   const [backendStatus, setBackendStatus] = useState('checking');
   const [lastSyncAt, setLastSyncAt] = useState(null);
@@ -162,20 +178,184 @@ export default function App() {
     [markOnline]
   );
 
-  // Carga inicial de cuentas al arrancar la app
+  // Guarda la ruta solicitada si el usuario aún no está autenticado y redirige a #/login
   useEffect(() => {
+    if (!session) {
+      if (route !== ROUTES.LOGIN) {
+        postLoginRouteRef.current = route;
+        navigate(ROUTES.LOGIN);
+      }
+    } else if (route === ROUTES.LOGIN) {
+      navigate(postLoginRouteRef.current || ROUTES.DASHBOARD);
+    }
+  }, [session, route, navigate]);
+
+  const handleSessionInvalidated = useCallback(
+    (noticeMessage) => {
+      clearStoredSession();
+      setSession(null);
+      setAccounts([]);
+      setSelectedAccount(null);
+      setMovements([]);
+      setMovementsTotal(0);
+      setTxFeedback(null);
+      setAccountError(null);
+      setBatchError(null);
+      setSessionNotice(noticeMessage);
+      navigate(ROUTES.LOGIN);
+    },
+    [navigate]
+  );
+
+  // Interceptor global de respuestas HTTP 401 Unauthorized
+  useEffect(() => {
+    setUnauthorizedHandler((apiErr) => {
+      handleSessionInvalidated(
+        apiErr?.message || 'Tu sesión JWT ha expirado o el token fue rechazado (HTTP 401).'
+      );
+      pushToast({
+        variant: 'validation',
+        title: 'Sesión finalizada (HTTP 401)',
+        code: apiErr?.code || 'AUTH_SESSION_EXPIRED',
+        message: 'Inicia sesión de nuevo para continuar operando.',
+      });
+    });
+
+    return () => setUnauthorizedHandler(null);
+  }, [handleSessionInvalidated, pushToast]);
+
+  // Verificación periódica de expiración del JWT (claim exp)
+  useEffect(() => {
+    if (!session?.expiresAt) return undefined;
+    const interval = window.setInterval(() => {
+      if (isSessionExpired(session)) {
+        handleSessionInvalidated('Tu token JWT ha expirado. Vuelve a iniciar sesión.');
+        pushToast({
+          variant: 'validation',
+          title: 'Token JWT expirado',
+          code: 'JWT_EXPIRED',
+          message: 'Por seguridad hemos cerrado tu sesión bancaria.',
+        });
+      }
+    }, 30000);
+    return () => window.clearInterval(interval);
+  }, [session, handleSessionInvalidated, pushToast]);
+
+  // Carga inicial de cuentas al arrancar sesión autenticada
+  useEffect(() => {
+    if (!session) return;
     loadAccountsList();
-  }, [loadAccountsList]);
+  }, [session, loadAccountsList]);
 
-  // Carga de cuenta activa cuando cambia el IBAN
+  // Carga de cuenta activa cuando cambia el IBAN con sesión activa
   useEffect(() => {
+    if (!session) return;
     loadSelectedAccount(accountNumber);
-  }, [accountNumber, loadSelectedAccount]);
+  }, [session, accountNumber, loadSelectedAccount]);
 
-  // Carga de movimientos cuando cambia el IBAN o los filtros
+  // Carga de movimientos cuando cambia el IBAN o los filtros con sesión activa
   useEffect(() => {
+    if (!session) return;
     loadMovements(accountNumber, movementFilters);
-  }, [accountNumber, movementFilters, loadMovements]);
+  }, [session, accountNumber, movementFilters, loadMovements]);
+
+  const handleLogin = useCallback(
+    async ({ username, password, remember }) => {
+      setLoggingIn(true);
+      setAuthError(null);
+      setSessionNotice(null);
+
+      try {
+        const res = await corebankApi.login({ username, password });
+        const token =
+          res?.token ||
+          res?.accessToken ||
+          res?.jwt ||
+          res?.idToken ||
+          res?.data?.token ||
+          res?.data?.accessToken;
+
+        if (!token) {
+          throw new ApiError({
+            code: 'AUTH_INVALID_RESPONSE',
+            status: 500,
+            message:
+              'El endpoint de login respondió correctamente pero no devolvió ningún campo token / accessToken / jwt.',
+          });
+        }
+
+        const nextSession = buildSessionFromLogin({
+          token,
+          username: res?.username || res?.user?.username || username,
+          roles: res?.roles || res?.authorities || res?.user?.roles,
+          expiresIn: res?.expiresIn,
+          isDemo: false,
+        });
+
+        saveSession(nextSession, remember);
+        setSession(nextSession);
+        markOnline();
+        pushToast({
+          variant: 'success',
+          title: `Bienvenido, ${nextSession.username}`,
+          code: 'JWT ACTIVO',
+          message: 'Cabecera Authorization: Bearer configurada automáticamente.',
+        });
+        navigate(postLoginRouteRef.current || ROUTES.DASHBOARD);
+      } catch (err) {
+        const apiErr = normalizeError(err);
+        const meta = resolveErrorMeta(apiErr);
+        setAuthError(apiErr);
+        pushToast({
+          variant: meta.category === 'validation' ? 'validation' : 'business',
+          title: meta.title,
+          code: `${apiErr.code} (${apiErr.status || 'ERR'})`,
+          message: apiErr.message,
+        });
+      } finally {
+        setLoggingIn(false);
+      }
+    },
+    [markOnline, navigate, pushToast]
+  );
+
+  const handleDemoLogin = useCallback(
+    ({ username, remember }) => {
+      const demoSession = createDemoSession(username);
+      saveSession(demoSession, remember);
+      setSession(demoSession);
+      setAuthError(null);
+      setSessionNotice(null);
+      pushToast({
+        variant: 'success',
+        title: `Sesión Demo iniciada (${demoSession.username})`,
+        code: 'JWT DEMO',
+        message: 'Se enviará Authorization: Bearer <token> en cada petición REST.',
+      });
+      navigate(postLoginRouteRef.current || ROUTES.DASHBOARD);
+    },
+    [navigate, pushToast]
+  );
+
+  const handleLogout = useCallback(() => {
+    clearStoredSession();
+    setSession(null);
+    setAccounts([]);
+    setSelectedAccount(null);
+    setMovements([]);
+    setMovementsTotal(0);
+    setTxFeedback(null);
+    setAccountError(null);
+    setBatchError(null);
+    setSessionNotice(null);
+    navigate(ROUTES.LOGIN);
+    pushToast({
+      variant: 'success',
+      title: 'Sesión cerrada correctamente',
+      code: 'LOGOUT',
+      message: 'El token JWT se ha eliminado del navegador.',
+    });
+  }, [navigate, pushToast]);
 
   const handleSelectAccount = useCallback((nextIban) => {
     setTxFeedback(null);
@@ -379,10 +559,29 @@ export default function App() {
     [loadingBatchDetail, runningBatch, markOnline, pushToast]
   );
 
+  if (!session) {
+    return (
+      <>
+        <LoginView
+          onLogin={handleLogin}
+          onDemoLogin={handleDemoLogin}
+          loggingIn={loggingIn}
+          authError={authError}
+          onClearAuthError={() => setAuthError(null)}
+          sessionNotice={sessionNotice}
+          onClearSessionNotice={() => setSessionNotice(null)}
+        />
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
   return (
     <AppShell
       route={route}
       onNavigate={navigate}
+      session={session}
+      onLogout={handleLogout}
       accounts={accounts}
       accountNumber={accountNumber}
       selectedAccount={selectedAccount}

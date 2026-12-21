@@ -3,16 +3,20 @@ import {
   ArrowLeftRight,
   Building2,
   FileSpreadsheet,
+  KeyRound,
   LayoutDashboard,
+  LogOut,
   Menu,
   RefreshCw,
   Search,
   X,
 } from 'lucide-react';
 import { ROUTES } from '../hooks/useHashRoute.js';
+import { formatTimeRemaining } from '../utils/authStorage.js';
 import { DEFAULT_ACCOUNT_NUMBER, FALLBACK_SEED_ACCOUNTS } from '../utils/constants.js';
 import { formatCurrency } from '../utils/formatters.js';
 import { ErrorAlert } from './ErrorAlert.jsx';
+import { JwtInspectorModal } from './JwtInspectorModal.jsx';
 import { KpiStrip } from './KpiStrip.jsx';
 import { ToastStack } from './ToastStack.jsx';
 
@@ -55,6 +59,8 @@ const PAGE_META = {
 export function AppShell({
   route,
   onNavigate,
+  session,
+  onLogout,
   accounts,
   accountNumber,
   selectedAccount,
@@ -72,7 +78,16 @@ export function AppShell({
   children,
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [jwtModalOpen, setJwtModalOpen] = useState(false);
   const [lookupInput, setLookupInput] = useState(accountNumber);
+
+  const userInitials = (session?.username || 'CB')
+    .split(/[._\s-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('')
+    .slice(0, 2);
 
   useEffect(() => {
     setLookupInput(accountNumber);
@@ -157,6 +172,48 @@ export function AppShell({
         </nav>
 
         <div className="sidebar__footer">
+          {session && (
+            <div className="session-card">
+              <div className="session-card__user">
+                <span className="session-card__avatar" aria-hidden="true">
+                  {userInitials}
+                </span>
+                <div className="session-card__info">
+                  <div className="session-card__name">{session.username}</div>
+                  <div className="session-card__meta">
+                    <span className="mono">{session.roles?.[0] || 'ROLE_OPERATOR'}</span>
+                    {session.isDemo && <span className="session-card__demo">DEMO</span>}
+                  </div>
+                </div>
+              </div>
+
+              <div className="session-card__expiry">
+                {formatTimeRemaining(session.expiresAt)}
+              </div>
+
+              <div className="session-card__actions">
+                <button
+                  type="button"
+                  className="session-btn"
+                  onClick={() => setJwtModalOpen(true)}
+                  title="Inspeccionar JWT y cabecera Bearer"
+                >
+                  <KeyRound size={13} />
+                  Ver JWT
+                </button>
+                <button
+                  type="button"
+                  className="session-btn session-btn--logout"
+                  onClick={onLogout}
+                  title="Cerrar sesión y eliminar token"
+                >
+                  <LogOut size={13} />
+                  Salir
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="server-card">
             <div className="server-card__row">
               <span className="server-card__title">Core Backend</span>
@@ -173,7 +230,7 @@ export function AppShell({
                 {backendChecking ? 'SYNC' : backendOnline ? 'ONLINE' : 'OFFLINE'}
               </span>
             </div>
-            <div className="server-card__meta mono">Proxy /api → :8080</div>
+            <div className="server-card__meta mono">Proxy /api &amp; /v1 → :8080</div>
           </div>
         </div>
       </aside>
@@ -316,6 +373,12 @@ export function AppShell({
       </div>
 
       <ToastStack toasts={toasts} onDismiss={onDismissToast} />
+
+      <JwtInspectorModal
+        session={session}
+        isOpen={jwtModalOpen}
+        onClose={() => setJwtModalOpen(false)}
+      />
     </div>
   );
 }
