@@ -933,6 +933,11 @@ code {
   align-items: center;
 }
 
+.search-box--grow {
+  flex: 1;
+  min-width: 210px;
+}
+
 .search-box__icon {
   position: absolute;
   left: 0.6rem;
@@ -943,6 +948,63 @@ code {
 .search-box__input {
   padding-left: 1.9rem;
   width: 190px;
+}
+
+.search-box__input--full {
+  width: 100%;
+}
+
+.movements-filter-bar {
+  padding: 0.8rem 1.25rem;
+  background: var(--slate-50);
+  border-bottom: 1px solid var(--slate-200);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.movements-filter-bar__row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.movements-filter-bar__dates {
+  justify-content: space-between;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--slate-200);
+}
+
+.date-range-group {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.date-range-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--slate-500);
+}
+
+.date-input-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  color: var(--slate-600);
+}
+
+.date-presets-group {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
 }
 
 /* Segmented Control */

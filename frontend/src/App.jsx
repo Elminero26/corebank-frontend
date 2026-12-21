@@ -162,9 +162,19 @@ export default function App() {
           movementType: filters.movementType || undefined,
           status: filters.status || undefined,
         });
-        const list = Array.isArray(res?.data) ? res.data : [];
+        const list = Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res?.content)
+            ? res.content
+            : [];
+        const total =
+          typeof res?.total === 'number'
+            ? res.total
+            : typeof res?.totalElements === 'number'
+              ? res.totalElements
+              : list.length;
         setMovements(list);
-        setMovementsTotal(typeof res?.total === 'number' ? res.total : list.length);
+        setMovementsTotal(total);
         markOnline();
       } catch (err) {
         const apiErr = normalizeError(err);

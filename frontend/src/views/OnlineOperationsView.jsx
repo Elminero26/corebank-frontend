@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Download,
   Eye,
   FlaskConical,
   RefreshCw,
+  RotateCcw,
   Search,
   X,
 } from 'lucide-react';
@@ -50,6 +53,24 @@ function getVisiblePageNumbers(currentPage, totalPages) {
   return Array.from(pages).sort((a, b) => a - b);
 }
 
+function getIsoDateDaysAgo(daysAgo) {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function escapeCsvCell(value) {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 export function OnlineOperationsView({
   accountNumber,
   selectedAccount,
@@ -85,6 +106,8 @@ export function OnlineOperationsView({
   const fieldRefs = useRef({});
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [sortOrder, setSortOrder] = useState('date_desc');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
@@ -115,13 +138,15 @@ export function OnlineOperationsView({
     }
   }, [txFeedback]);
 
-  // Reset de paginación al cambiar cuenta, filtros, búsqueda u orden
+  // Reset de paginación al cambiar cuenta, filtros, fechas, búsqueda u orden
   useEffect(() => {
     setPage(1);
   }, [
     accountNumber,
     movementFilters.movementType,
     movementFilters.status,
+    dateFrom,
+    dateTo,
     searchQuery,
     sortOrder,
     pageSize,
@@ -293,10 +318,38 @@ export function OnlineOperationsView({
 
   const txRecovery = getTxErrorRecovery();
 
-  // Filtrado por búsqueda y ordenación
+  const invalidDateRange = Boolean(dateFrom && dateTo && dateFrom > dateTo);
+
+  const activeFiltersCount = [
+    searchQuery.trim(),
+    movementFilters.movementType,
+    movementFilters.status,
+    dateFrom,
+    dateTo,
+  ].filter(Boolean).length;
+
+  const handleClearAllFilters = () => {
+    setSearchQuery('');
+    setDateFrom('');
+    setDateTo('');
+    if (movementFilters.movementType || movementFilters.status) {
+      onChangeMovementFilters({ movementType: '', status: '' });
+    }
+  };
+
+  const applyDateQuickRange = (daysAgo) => {
+    setDateFrom(getIsoDateDaysAgo(daysAgo));
+    setDateTo(getTodayIsoDate());
+  };
+
+  // Filtrado por fechas, búsqueda y ordenación
   const processedMovements = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const filtered = movements.filter((mov) => {
+      const opDate = String(mov.operationDate || mov.createdAt || '').slice(0, 10);
+      if (dateFrom && opDate && opDate < dateFrom) return false;
+      if (dateTo && opDate && opDate > dateTo) return false;
+
       if (!q) return true;
       return (
         String(mov.concept || '').toLowerCase().includes(q) ||
@@ -317,7 +370,39 @@ export function OnlineOperationsView({
     });
 
     return sorted;
-  }, [movements, searchQuery, sortOrder]);
+  }, [movements, dateFrom, dateTo, searchQuery, sortOrder]);
+
+  const handleExportMovementsCsv = () => {
+    if (processedMovements.length === 0) return;
+    const headers = [
+      'movementId',
+      'accountNumber',
+      'operationDate',
+      'valueDate',
+      'movementType',
+      'amount',
+      'currency',
+      'balanceAfter',
+      'concept',
+      'channel',
+      'reference',
+      'status',
+      'createdAt',
+    ];
+    const lines = [
+      headers.join(','),
+      ...processedMovements.map((m) => headers.map((key) => escapeCsvCell(m[key])).join(',')),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `extracto_${accountNumber}_${getTodayIsoDate()}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const totalFiltered = processedMovements.length;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
@@ -725,20 +810,47 @@ export function OnlineOperationsView({
             <div>
               <h2 className="card__title">Historial de Movimientos</h2>
               <p className="card__subtitle">
-                <code>GET /api/v1/movements</code> · {movementsTotal} registros en servidor · pulsa
-                una fila para ver detalle
+                <code>GET /api/v1/movements</code> · {movementsTotal} en servidor
+                {activeFiltersCount > 0 ? ` · ${totalFiltered} tras filtros` : ''} · pulsa una fila
+                para ver detalle
               </p>
             </div>
 
             <div className="table-toolbar">
-              <div className="search-box">
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={handleExportMovementsCsv}
+                disabled={processedMovements.length === 0}
+                title="Descargar extracto CSV de los movimientos filtrados"
+              >
+                <Download size={14} />
+                Exportar CSV
+              </button>
+
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={onRefreshMovements}
+                disabled={loadingMovements}
+              >
+                <RefreshCw size={14} className={loadingMovements ? 'icon-spin' : ''} />
+                Refrescar
+              </button>
+            </div>
+          </div>
+
+          {/* Barra completa de filtros, rango de fechas y buscador */}
+          <div className="movements-filter-bar" aria-label="Filtros y buscador de movimientos">
+            <div className="movements-filter-bar__row">
+              <div className="search-box search-box--grow">
                 <Search size={14} className="search-box__icon" aria-hidden="true" />
                 <input
                   type="text"
-                  className="input input--sm search-box__input"
+                  className="input input--sm search-box__input search-box__input--full"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar concepto o ref..."
+                  placeholder="Buscar por concepto, referencia, canal o ID..."
                   aria-label="Buscar en movimientos"
                 />
               </div>
@@ -780,17 +892,78 @@ export function OnlineOperationsView({
                 <option value="date_asc">Más antiguos</option>
                 <option value="amount_desc">Mayor importe</option>
               </select>
-
-              <button
-                type="button"
-                className="btn btn--secondary btn--sm"
-                onClick={onRefreshMovements}
-                disabled={loadingMovements}
-              >
-                <RefreshCw size={14} className={loadingMovements ? 'icon-spin' : ''} />
-                Refrescar
-              </button>
             </div>
+
+            <div className="movements-filter-bar__row movements-filter-bar__dates">
+              <div className="date-range-group">
+                <span className="date-range-label">
+                  <Calendar size={13} aria-hidden="true" />
+                  Fechas:
+                </span>
+                <label className="date-input-inline">
+                  <span>Desde</span>
+                  <input
+                    type="date"
+                    className={`input input--sm ${invalidDateRange ? 'input--invalid' : ''}`}
+                    value={dateFrom}
+                    onChange={(e) => setDateFrom(e.target.value)}
+                    aria-label="Fecha desde"
+                  />
+                </label>
+                <label className="date-input-inline">
+                  <span>Hasta</span>
+                  <input
+                    type="date"
+                    className={`input input--sm ${invalidDateRange ? 'input--invalid' : ''}`}
+                    value={dateTo}
+                    onChange={(e) => setDateTo(e.target.value)}
+                    aria-label="Fecha hasta"
+                  />
+                </label>
+              </div>
+
+              <div className="date-presets-group">
+                <button
+                  type="button"
+                  className="preset-chip"
+                  onClick={() => applyDateQuickRange(0)}
+                >
+                  Hoy
+                </button>
+                <button
+                  type="button"
+                  className="preset-chip"
+                  onClick={() => applyDateQuickRange(7)}
+                >
+                  Últimos 7 días
+                </button>
+                <button
+                  type="button"
+                  className="preset-chip"
+                  onClick={() => applyDateQuickRange(30)}
+                >
+                  Últimos 30 días
+                </button>
+
+                {activeFiltersCount > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--xs"
+                    onClick={handleClearAllFilters}
+                  >
+                    <RotateCcw size={12} />
+                    Limpiar filtros ({activeFiltersCount})
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {invalidDateRange && (
+              <span className="field-error" role="alert">
+                <AlertCircle size={13} aria-hidden="true" />
+                La fecha &ldquo;Desde&rdquo; no puede ser posterior a la fecha &ldquo;Hasta&rdquo;.
+              </span>
+            )}
           </div>
 
           <div className="card__body card__body--flush">

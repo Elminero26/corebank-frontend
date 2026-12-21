@@ -201,10 +201,10 @@ export const corebankApi = {
     return request(`/api/v1/accounts/${encodeURIComponent(accountNumber.trim())}`);
   },
 
-  /** GET /api/v1/movements?accountNumber=&movementType=&status= */
-  listMovements({ accountNumber, movementType, status } = {}) {
+  /** GET /api/v1/movements?accountNumber=&movementType=&status= (compatible con Pageable futuro) */
+  listMovements({ accountNumber, movementType, status, page, size } = {}) {
     return request('/api/v1/movements', {
-      query: { accountNumber, movementType, status },
+      query: { accountNumber, movementType, status, page, size },
     });
   },
 
