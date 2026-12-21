@@ -2982,6 +2982,270 @@ code {
 }
 
 /* ==========================================================================
+   Transfers View & Official Transfer Receipt Modal
+   ========================================================================== */
+.transfer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.swap-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-block: -0.35rem;
+}
+
+.transfer-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.transfer-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.transfer-warning svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.transfer-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.preview-account {
+  padding: 1rem 1.1rem;
+  border-radius: var(--radius-md);
+  background: var(--slate-50);
+  border: 1px solid var(--slate-200);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.preview-account--dest {
+  background: var(--green-50);
+  border-color: var(--green-200);
+}
+
+.preview-account--warn {
+  background: var(--red-50);
+  border-color: var(--red-200);
+}
+
+.preview-account__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.preview-account__role {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--slate-500);
+}
+
+.preview-account__holder {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.preview-account__iban {
+  font-size: 0.74rem;
+  color: var(--slate-500);
+}
+
+.preview-account__balance {
+  margin-top: 0.5rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.preview-account__caption {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--slate-500);
+}
+
+.preview-account__arrow {
+  color: var(--slate-400);
+}
+
+.preview-flow-connector {
+  display: flex;
+  justify-content: center;
+  margin-block: -0.2rem;
+}
+
+.preview-flow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  background: var(--navy-900);
+  color: var(--white);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.preview-meta-list {
+  margin-top: 0.35rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--slate-200);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+}
+
+.preview-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--slate-600);
+}
+
+.modal-card__icon--success {
+  background: var(--green-100);
+  color: var(--green-700);
+}
+
+.modal-card__footer--spread {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.receipt-hero--transfer {
+  background: linear-gradient(180deg, var(--green-50) 0%, var(--slate-50) 100%);
+  border-color: var(--green-200);
+}
+
+.receipt-legs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.receipt-leg {
+  padding: 0.95rem 1rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--slate-200);
+  background: var(--slate-50);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.receipt-leg--dest {
+  background: var(--green-50);
+  border-color: var(--green-200);
+}
+
+.receipt-leg__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.receipt-leg__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.71rem;
+  font-weight: 700;
+}
+
+.receipt-leg__holder {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--navy-900);
+  margin-top: 0.15rem;
+}
+
+.receipt-leg__iban {
+  font-size: 0.72rem;
+  color: var(--slate-500);
+  word-break: break-all;
+}
+
+.receipt-leg__balance {
+  margin-top: 0.35rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed rgba(15, 23, 42, 0.12);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--navy-800);
+  flex-wrap: wrap;
+}
+
+.receipt-leg__id {
+  font-size: 0.68rem;
+  color: var(--slate-500);
+  word-break: break-all;
+}
+
+.text-muted {
+  color: var(--slate-400);
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .print-receipt-backdrop,
+  .print-receipt-backdrop * {
+    visibility: visible;
+  }
+
+  .print-receipt-backdrop {
+    position: fixed;
+    inset: 0;
+    background: var(--white);
+    padding: 0;
+  }
+
+  .print-receipt-card {
+    box-shadow: none;
+    border: 1px solid var(--slate-300);
+    max-width: 100%;
+    max-height: none;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* ==========================================================================
    Footer & Animations
    ========================================================================== */
 .footer {
@@ -3053,7 +3317,8 @@ code {
   }
 
   .dashboard-split,
-  .online-grid {
+  .online-grid,
+  .transfer-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -3116,7 +3381,8 @@ code {
   .account-hero__stats,
   .detail-grid,
   .jwt-meta-strip,
-  .jwt-decoded-grid {
+  .jwt-decoded-grid,
+  .receipt-legs {
     grid-template-columns: 1fr;
   }
 

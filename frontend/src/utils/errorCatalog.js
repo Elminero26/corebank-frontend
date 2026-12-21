@@ -25,6 +25,22 @@ const ERROR_CATALOG = {
     suggestion: 'Tu usuario está autenticado, pero tu rol JWT no tiene acceso a este recurso.',
   },
 
+  // Transferencias entre cuentas (orquestación Saga sobre APX)
+  TRANSFER_COMPENSATED: {
+    category: 'business',
+    badgeLabel: 'Transferencia Revertida (Saga)',
+    title: 'Transferencia rechazada en destino y compensada',
+    suggestion:
+      'El saldo de la cuenta origen ha sido restaurado automáticamente. Verifica que la cuenta destino esté ACTIVA y tenga la misma divisa.',
+  },
+  TRANSFER_VALIDATION_ERROR: {
+    category: 'validation',
+    badgeLabel: 'Validación de Transferencia',
+    title: 'Revisa los datos de la transferencia',
+    suggestion:
+      'Selecciona dos cuentas distintas con la misma divisa, un importe positivo y un concepto.',
+  },
+
   // 400 · Validación y contrato ASO
   ASO_VALIDATION_ERROR: {
     category: 'validation',

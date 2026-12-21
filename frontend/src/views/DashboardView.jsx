@@ -4,6 +4,7 @@ import {
   FileSpreadsheet,
   Play,
   PlusCircle,
+  Send,
 } from 'lucide-react';
 import { AccountCard } from '../components/AccountCard.jsx';
 import { ROUTES } from '../hooks/useHashRoute.js';
@@ -50,6 +51,14 @@ export function DashboardView({
             <button
               type="button"
               className="btn btn--primary btn--sm"
+              onClick={() => onNavigate(ROUTES.TRANSFERS)}
+            >
+              <Send size={14} />
+              Transferir entre cuentas
+            </button>
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
               onClick={() => onNavigate(ROUTES.ONLINE)}
             >
               <PlusCircle size={15} />
@@ -61,7 +70,7 @@ export function DashboardView({
               onClick={() => onNavigate(ROUTES.BATCH)}
             >
               <FileSpreadsheet size={15} />
-              Ir a Conciliación Batch
+              Conciliación Batch
             </button>
           </div>
         </div>

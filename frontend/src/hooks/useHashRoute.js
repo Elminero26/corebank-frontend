@@ -4,6 +4,7 @@ export const ROUTES = {
   LOGIN: '/login',
   DASHBOARD: '/dashboard',
   ONLINE: '/operaciones',
+  TRANSFERS: '/transferencias',
   BATCH: '/batch',
 };
 

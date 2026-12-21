@@ -9,6 +9,7 @@ import {
   Menu,
   RefreshCw,
   Search,
+  Send,
   X,
 } from 'lucide-react';
 import { ROUTES } from '../hooks/useHashRoute.js';
@@ -34,6 +35,12 @@ const NAV_ITEMS = [
     icon: ArrowLeftRight,
   },
   {
+    route: ROUTES.TRANSFERS,
+    label: 'Transferencias',
+    hint: 'Entre cuentas · APX',
+    icon: Send,
+  },
+  {
     route: ROUTES.BATCH,
     label: 'Conciliación Batch',
     hint: 'Capa LRBA · CSV',
@@ -49,6 +56,10 @@ const PAGE_META = {
   [ROUTES.ONLINE]: {
     title: 'Operaciones Online (ASO / APX)',
     subtitle: 'Alta de movimientos en tiempo real con validaciones de contrato y negocio',
+  },
+  [ROUTES.TRANSFERS]: {
+    title: 'Transferencias entre Cuentas',
+    subtitle: 'Traspaso inmediato de fondos con actualización de ambos saldos y justificante',
   },
   [ROUTES.BATCH]: {
     title: 'Conciliación Batch (LRBA / Spring Batch)',

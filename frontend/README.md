@@ -40,6 +40,7 @@ La aplicación usa un **App Shell tipo banca digital** con barra lateral fija (r
 - `#/login` — **Login JWT:** autenticación contra `POST /v1/auth/login` (con fallback a `/api/v1/auth/login` y Modo Demo JWT local opcional), guardado de sesión en `sessionStorage`/`localStorage` e inyección automática de `Authorization: Bearer <token>`.
 - `#/dashboard` — **Dashboard (Resumen Bancario):** tarjetas clicables de todas las cuentas bancarias, KPIs en cabecera, accesos rápidos, últimos 5 movimientos y estado del último Job Batch.
 - `#/operaciones` — **Cuentas y Movimientos (ASO / APX):** formulario de *Nueva Transacción* (`POST /api/v1/movements`) con visualización de errores de `@RestControllerAdvice` (`code`, `status`, `traceId`, `errors[]`) e *Historial de Movimientos* (`GET /api/v1/movements`) con buscador y filtros.
+- `#/transferencias` — **Transferencias entre Cuentas:** selector de cuenta origen y destino, proyección en vivo de ambos saldos, orquestación `DEBIT` + `CREDIT` con referencia común `TRF-*` y compensación defensiva Saga, refresco automático de saldos y justificante imprimible/copiable.
 - `#/batch` — **Conciliación Batch (LRBA / Spring Batch):** ejecución de `reconciliationJob` (`POST /api/v1/batch/reconciliation/run`), tarjetas de métricas (`Procesados OK`, `Omitidos / Error (Skip)`, `Total`), tabla y consola raw de `error_report.csv` con descarga, y auditoría completa (`reconciliation_records`).
 
 ## Endpoints del backend conectados

@@ -221,6 +221,114 @@ export const corebankApi = {
     });
   },
 
+  /**
+   * Orquesta una transferencia real entre dos cuentas sobre POST /api/v1/movements:
+   * 1) DEBIT en origen con referencia común TRF-...
+   * 2) CREDIT en destino con la misma referencia
+   * 3) Si el abono en destino es rechazado por APX, ejecuta asiento compensatorio (Saga) en origen.
+   */
+  async executeAccountTransfer({
+    sourceAccountNumber,
+    destinationAccountNumber,
+    amount,
+    currency,
+    concept,
+    operationDate,
+    channel = 'WEB',
+    reference,
+  }) {
+    const cleanRef =
+      (reference && reference.trim()) ||
+      `TRF-${String(operationDate || '').replace(/-/g, '') || Date.now().toString().slice(-8)}-${Math.random()
+        .toString(36)
+        .slice(2, 6)
+        .toUpperCase()}`;
+
+    const cleanConcept = String(concept || '').trim();
+    const debitConcept = `Transferencia a ${destinationAccountNumber.slice(-8)} · ${cleanConcept}`.slice(
+      0,
+      140
+    );
+    const creditConcept = `Transferencia de ${sourceAccountNumber.slice(-8)} · ${cleanConcept}`.slice(
+      0,
+      140
+    );
+
+    const debitMovement = await this.createMovement({
+      accountNumber: sourceAccountNumber,
+      movementType: 'DEBIT',
+      amount,
+      currency,
+      operationDate,
+      valueDate: operationDate,
+      concept: debitConcept,
+      channel,
+      reference: cleanRef,
+    });
+
+    try {
+      const creditMovement = await this.createMovement({
+        accountNumber: destinationAccountNumber,
+        movementType: 'CREDIT',
+        amount,
+        currency,
+        operationDate,
+        valueDate: operationDate,
+        concept: creditConcept,
+        channel,
+        reference: cleanRef,
+      });
+
+      return {
+        transferReference: cleanRef,
+        executedAt: creditMovement.createdAt || debitMovement.createdAt || new Date().toISOString(),
+        amount,
+        currency,
+        concept: cleanConcept,
+        channel,
+        operationDate,
+        debitMovement,
+        creditMovement,
+      };
+    } catch (creditErr) {
+      // Compensación defensiva (patrón Saga): devolvemos los fondos a la cuenta origen
+      let compensated = false;
+      try {
+        await this.createMovement({
+          accountNumber: sourceAccountNumber,
+          movementType: 'CREDIT',
+          amount,
+          currency,
+          operationDate,
+          valueDate: operationDate,
+          concept: `Reversión compensatoria (${cleanRef})`.slice(0, 140),
+          channel,
+          reference: `REV-${cleanRef}`.slice(0, 64),
+        });
+        compensated = true;
+      } catch {
+        compensated = false;
+      }
+
+      const cause = creditErr instanceof ApiError ? creditErr : null;
+      throw new ApiError({
+        code: compensated ? 'TRANSFER_COMPENSATED' : cause?.code || 'TRANSFER_PARTIAL_ERROR',
+        status: cause?.status ?? 422,
+        error: cause?.httpError || 'Unprocessable Content',
+        path: '/api/v1/movements',
+        traceId: cause?.traceId,
+        errors: cause?.errors || [],
+        message: compensated
+          ? `Abono en cuenta destino rechazado (${cause?.code || 'APX'}): ${
+              cause?.message || 'Error en cuenta destino'
+            }. Se ejecutó una reversión compensatoria automática sobre la cuenta origen.`
+          : `Abono en cuenta destino rechazado (${cause?.code || 'APX'}): ${
+              cause?.message || 'Error en cuenta destino'
+            }. Revisa los saldos manualmente.`,
+      });
+    }
+  },
+
   /** POST /api/v1/batch/reconciliation/run?inputResource= */
   runReconciliation(inputResource) {
     return request('/api/v1/batch/reconciliation/run', {

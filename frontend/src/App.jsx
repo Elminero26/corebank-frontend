@@ -18,6 +18,7 @@ import { BatchReconciliationView } from './views/BatchReconciliationView.jsx';
 import { DashboardView } from './views/DashboardView.jsx';
 import { LoginView } from './views/LoginView.jsx';
 import { OnlineOperationsView } from './views/OnlineOperationsView.jsx';
+import { TransfersView } from './views/TransfersView.jsx';
 
 function normalizeError(err) {
   if (err instanceof ApiError) return err;
@@ -57,6 +58,10 @@ export default function App() {
 
   const [submittingTx, setSubmittingTx] = useState(false);
   const [txFeedback, setTxFeedback] = useState(null);
+
+  const [submittingTransfer, setSubmittingTransfer] = useState(false);
+  const [transferError, setTransferError] = useState(null);
+  const [transferHistory, setTransferHistory] = useState([]);
 
   const [batchInputResource, setBatchInputResource] = useState('');
   const [runningBatch, setRunningBatch] = useState(false);
@@ -199,6 +204,7 @@ export default function App() {
       setMovements([]);
       setMovementsTotal(0);
       setTxFeedback(null);
+      setTransferError(null);
       setAccountError(null);
       setBatchError(null);
       setSessionNotice(noticeMessage);
@@ -345,6 +351,8 @@ export default function App() {
     setMovements([]);
     setMovementsTotal(0);
     setTxFeedback(null);
+    setTransferError(null);
+    setTransferHistory([]);
     setAccountError(null);
     setBatchError(null);
     setSessionNotice(null);
@@ -420,6 +428,105 @@ export default function App() {
         return null;
       } finally {
         setSubmittingTx(false);
+      }
+    },
+    [
+      accountNumber,
+      movementFilters,
+      loadAccountsList,
+      loadSelectedAccount,
+      loadMovements,
+      markOnline,
+      pushToast,
+    ]
+  );
+
+  const handleExecuteTransfer = useCallback(
+    async ({
+      sourceAccountNumber,
+      destinationAccountNumber,
+      amount,
+      currency,
+      concept,
+      operationDate,
+      channel,
+      reference,
+      sourceAccountSnapshot,
+      destinationAccountSnapshot,
+    }) => {
+      setSubmittingTransfer(true);
+      setTransferError(null);
+
+      try {
+        const result = await corebankApi.executeAccountTransfer({
+          sourceAccountNumber,
+          destinationAccountNumber,
+          amount,
+          currency,
+          concept,
+          operationDate,
+          channel,
+          reference,
+        });
+
+        markOnline();
+
+        const receipt = {
+          ...result,
+          sourceAccount: sourceAccountSnapshot,
+          destinationAccount: destinationAccountSnapshot,
+        };
+
+        setTransferHistory((prev) => [receipt, ...prev]);
+
+        pushToast({
+          variant: 'success',
+          title: 'Transferencia completada',
+          code: result.transferReference,
+          message: `${formatCurrency(result.amount, result.currency)} traspasados y ambos saldos actualizados.`,
+        });
+
+        // Refrescamos ambos saldos y el historial de la cuenta activa
+        await loadAccountsList();
+        await Promise.all([
+          loadSelectedAccount(accountNumber),
+          loadMovements(accountNumber, movementFilters),
+        ]);
+
+        return receipt;
+      } catch (err) {
+        const apiErr = normalizeError(err);
+        const meta = resolveErrorMeta(apiErr);
+        setTransferError(apiErr);
+        pushToast({
+          variant:
+            meta.category === 'validation'
+              ? 'validation'
+              : meta.category === 'business'
+                ? 'business'
+                : 'error',
+          title: meta.title,
+          code: `${apiErr.code} (${apiErr.status || 'ERR'})`,
+          message: apiErr.message,
+        });
+        if (apiErr.isNetworkError) {
+          setBackendStatus('offline');
+        } else {
+          setBackendStatus('online');
+        }
+
+        // Si hubo compensación Saga, refrescamos saldos e historial para reflejar la reversión
+        if (apiErr.code === 'TRANSFER_COMPENSATED') {
+          await loadAccountsList();
+          await Promise.all([
+            loadSelectedAccount(accountNumber),
+            loadMovements(accountNumber, movementFilters),
+          ]);
+        }
+
+        return null;
+      } finally {
+        setSubmittingTransfer(false);
       }
     },
     [
@@ -631,6 +738,18 @@ export default function App() {
           submittingTx={submittingTx}
           txFeedback={txFeedback}
           onClearFeedback={() => setTxFeedback(null)}
+        />
+      )}
+
+      {route === ROUTES.TRANSFERS && (
+        <TransfersView
+          accounts={accounts}
+          activeAccountNumber={accountNumber}
+          onExecuteTransfer={handleExecuteTransfer}
+          submittingTransfer={submittingTransfer}
+          transferError={transferError}
+          onClearTransferError={() => setTransferError(null)}
+          transferHistory={transferHistory}
         />
       )}
 
